@@ -17,6 +17,7 @@ CREATE TABLE users (
     username      VARCHAR(50)  NOT NULL UNIQUE,
     password      VARCHAR(255) NOT NULL,
     is_admin      TINYINT(1)   NOT NULL DEFAULT 0,  -- 1이면 관리자
+    zodiac        VARCHAR(20)  NULL,                -- 내 별자리 (영어 코드, 예: aries)
     created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -81,6 +82,16 @@ CREATE TABLE user_scraps (
     FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE
 );
 CREATE TABLE project_settings (name VARCHAR(80) PRIMARY KEY);
+
+-- 별자리 오늘의 운세 (번역한 운세를 별자리·날짜별로 저장해서 같은 날 다시 번역하지 않음)
+CREATE TABLE horoscopes (
+    sign         VARCHAR(20) NOT NULL,              -- 영어 코드 (예: aries)
+    fortune_date DATE        NOT NULL,              -- 한국 날짜
+    text_en      TEXT        NOT NULL,              -- 운세 API 원문
+    text_ko      TEXT        NOT NULL,              -- LLM 번역
+    created_at   DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (sign, fortune_date)
+);
 
 -- 관심종목 (사용자당 최대 5개)
 CREATE TABLE user_stocks (

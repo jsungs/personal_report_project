@@ -20,8 +20,16 @@ function cleanText(text) {
 function showError(err) {
   document.getElementById('statusText').textContent = err.message;
 }
+let isAdmin = false;   // 관리자에게만 기사 태그를 보여줌
+
+// 기사에 붙은 태그(최대 3개)를 작은 배지로. 관리자가 아니면 빈 글자
+function tagBadges(tags) {
+  if (!isAdmin || !tags || !tags.length) return '';
+  return tags.map(t => '<span class="badge-tag">#' + cleanText(t) + '</span>').join('');
+}
 async function setupUser() {
   const me = await requestApi('/api/me');
+  isAdmin = !!me.is_admin;
   document.getElementById('userName').textContent = me.username + '님';
   document.getElementById('menuAdmin').hidden = !me.is_admin;
   document.getElementById('menuLogin').onclick = async function (e) {

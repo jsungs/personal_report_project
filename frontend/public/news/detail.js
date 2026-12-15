@@ -26,7 +26,7 @@ function drawDetail() {
 
   detailBox.innerHTML =
     '<div class="card-top">' +
-    '  <span class="badge-cat">' + cleanText(article.category) + "</span>" +
+    '  <div><span class="badge-cat">' + cleanText(article.category) + "</span>" + tagBadges(article.tags) + "</div>" +
     "  <span>" + cleanText(article.source) + " · " + cleanText(article.publishedAt) + "</span>" +
     "</div>" +
     '<h1 class="detail-title">' + cleanText(article.title) + "</h1>" +

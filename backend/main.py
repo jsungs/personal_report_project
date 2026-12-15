@@ -12,6 +12,8 @@ from db import query_all, query_one, execute
 from pymysql.err import IntegrityError
 from auth import hash_password, check_password
 from news import prepare_db, register_news
+from horoscope import prepare_horoscope_db, register_horoscope
+from weather import register_weather
 import crawler
 import stocks
 from llm import summarize_article
@@ -77,9 +79,12 @@ def user_info(user):
 @app.on_event("startup")
 def startup():
     prepare_db()
+    prepare_horoscope_db()
 
 
 register_news(app, get_login_user, get_admin_user)
+register_horoscope(app, get_login_user)
+register_weather(app, get_login_user)
 
 
 def validate_account(username, password, require_password=True):

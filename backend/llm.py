@@ -80,6 +80,37 @@ def summarize_article(title, body):
     return response.choices[0].message.content.strip()
 
 
+def translate_to_korean(text, sign_name=""):
+    """영어 운세를 자연스러운 한국어로 번역 (운세 기능에서만 사용)
+    sign_name: 한글 별자리 이름 (예: 사수자리). 영어 별자리 이름을 이 이름으로 옮기게 함
+    """
+    # 작은 모델(gemma3:1b)은 지시를 system에만 두면 영어로 고쳐 쓰는 경우가 있어서
+    # 지시문을 user 메시지에 넣고 '영어: / 한국어:' 형식으로 물어봄
+    sign_rule = f" 별자리 이름은 '{sign_name}'로 쓰세요." if sign_name else ""
+    prompt = (f"다음 영어 별자리 운세를 자연스러운 한국어 존댓말로 번역하세요.{sign_rule} "
+              f"설명 없이 번역문만 쓰세요.\n\n영어:\n{text[:2000]}\n\n한국어:")
+    for temperature in (0, 0.3):   # 한국어가 아니면 한 번 더 시도
+        response = client.with_options(timeout=120).chat.completions.create(
+            model=LLM_MODEL,
+            messages=[
+                {"role": "system", "content": "당신은 영한 번역가입니다. 항상 한국어로만 답합니다."},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=temperature,
+        )
+        result = (response.choices[0].message.content or "").strip()
+        if is_korean(result):
+            return result
+    raise ValueError("한국어 번역을 받지 못했습니다.")
+
+
+def is_korean(text):
+    """글자 중 한글이 절반 이상이면 한국어로 봄"""
+    korean = sum('가' <= ch <= '힣' for ch in text)
+    letters = sum(ch.isalpha() for ch in text)
+    return letters > 0 and korean / letters >= 0.5
+
+
 def llm_crawling(page_text):
     """정해둔 class로 본문을 못 찾았을 때 LLM에게 본문을 찾게 함 (노트북의 llm_crawling)"""
     system_prompt = """

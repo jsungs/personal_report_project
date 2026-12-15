@@ -127,6 +127,25 @@ def register_news(app, get_login_user, get_admin_user):
                          'ORDER BY a.published_at DESC, a.id DESC LIMIT %s', (NEWS_LIMIT,))
         return [article_info(a) for a in rows]
 
+    @app.get('/api/commute-news')
+    def commute_news(request: Request):
+        """출퇴근 핫이슈: 최근 24시간 기사 중 본문이 짧아 금방 읽는 기사 5개
+        (본문 200자 미만은 사진·알림 기사일 수 있어서 뺌. 글자 수는 화면에 보내지 않음)
+        본문을 못 긁어와서 RSS 요약을 본문 대신 저장한 기사는 실제로 짧은 기사가 아니므로 뺌"""
+        get_login_user(request)
+        real_body = 'is_demo=0 AND body_length >= 200 AND (description IS NULL OR body <> description)'
+        rows = query_all(
+            'SELECT id, title, source, category FROM articles '
+            f'WHERE {real_body} AND published_at >= NOW() - INTERVAL 1 DAY '
+            'ORDER BY body_length ASC LIMIT 5')
+        if not rows:   # 최근 24시간 기사가 없으면 최신 50개 중에서 고름
+            rows = query_all(
+                'SELECT * FROM (SELECT id, title, source, category, body_length FROM articles '
+                f'WHERE {real_body} ORDER BY published_at DESC LIMIT 50) recent '
+                'ORDER BY body_length ASC LIMIT 5')
+        return [{'id': r['id'], 'title': r['title'], 'category': r['category'],
+                 'source': SOURCE_NAMES.get(r['source'], r['source'])} for r in rows]
+
     @app.get('/api/news/{article_id}')
     def news_detail(article_id: int, request: Request):
         get_login_user(request)

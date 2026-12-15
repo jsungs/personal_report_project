@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MyNews - 태그 맞춤 뉴스</title>
+  <title>MyNews</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -47,28 +47,39 @@
         <p id="stockMessage" class="sub-text" role="status"></p>
       </section>
       <section id="sideAd" class="box extra-ad" hidden><div id="sideAdContent"></div><span class="ad-label">광고</span></section>
+      <!-- 오늘(1시간 단위 2개)·내일 날씨 -->
+      <section class="box extra-panel" id="weatherPanel">
+        <div class="extra-head"><h2>날씨 <span id="weatherCity" class="sub-text"></span></h2></div>
+        <div id="weatherNow" class="weather-now"></div>
+        <div id="weatherChart" class="weather-chart"></div>
+        <p class="weather-label">내일 <span id="weatherTomorrowDate"></span></p>
+        <div id="weatherTomorrow" class="weather-tomorrow"></div>
+        <p id="weatherMessage" class="sub-text" role="status"></p>
+      </section>
+      <!-- 별자리 오늘의 운세: 별자리를 고르면 내 정보에 저장되고, '별자리 변경'을 누르면 다시 고를 수 있음 -->
+      <section class="box extra-panel" id="fortunePanel">
+        <div class="extra-head"><h2>오늘의 별자리 운세</h2><button id="zodiacChange" class="link-btn" type="button" aria-expanded="false" hidden>별자리 변경</button></div>
+        <div id="zodiacPicker" hidden>
+          <label for="zodiacSelect" class="sub-text">내 별자리를 골라주세요.</label>
+          <select id="zodiacSelect"></select>
+        </div>
+        <p id="zodiacName" class="fortune-sign" hidden></p>
+        <p id="fortuneText" class="fortune-text"></p>
+        <p id="fortuneMessage" class="sub-text" role="status"></p>
+      </section>
     </aside>
     <div class="main-feed">
       <section id="crawlAd" class="box extra-ad" hidden><div id="crawlAdContent"></div><span class="ad-label">광고</span><h2>새 기사를 모으고 있어요</h2><p class="sub-text">수집 중에도 뉴스를 볼 수 있습니다.</p><button id="crawlSkip" class="btn-gray">기다리지 않고 기사 보기</button></section>
-    <!-- 2. 검색 -->
-    <section class="box">
-      <div class="top-row">
-        <div>
-          <h1>태그 맞춤 뉴스</h1>
-          <p class="sub-text">왼쪽에서 관심 태그(최대 5개)를 고르면 맞는 기사 10개를 추천합니다.</p>
-        </div>
-
-        <div class="search-row">
-          <input type="text" id="searchInput" placeholder="기사 검색 (예: 금리, 선거)" />
-          <button id="searchBtn" class="btn-blue" type="button">검색</button>
-          <button id="searchResetBtn" class="btn-gray" type="button">초기화</button>
-        </div>
-      </div>
-      <p id="myStats" class="sub-text"></p>
-    </section>
-
     <section id="todayPick" class="box" hidden></section>
-    <!-- 3. 큰 카테고리 메뉴 (정치, 사회, 경제, 문화) -->
+    <!-- 출퇴근 핫이슈: 최근 기사 중 금방 읽을 수 있는 짧은 기사 5개 -->
+    <section id="commuteBox" class="box commute" hidden>
+      <div class="commute-head">
+        <div><h2 class="commute-title" id="commuteTitle">출퇴근 핫이슈</h2><p class="commute-sub" id="commuteSub"></p></div>
+        <button id="commuteToggle" class="btn-gray" type="button" aria-expanded="true" aria-controls="commuteList">접기</button>
+      </div>
+      <ol id="commuteList" class="commute-list"></ol>
+    </section>
+    <!-- 2. 큰 카테고리 메뉴 (정치, 사회, 경제, 문화) + 정렬 + 검색 -->
     <section class="filter-row">
       <div class="category-box">
         <button class="cat-btn active" type="button" onclick="changeCategory('전체', this)">전체</button>
@@ -79,7 +90,11 @@
       </div>
 
       <div class="sort-row"><select id="sortMode" aria-label="정렬"><option value="match">맞춤 추천순</option><option value="date">최신순</option><option value="views">조회수순</option></select><button id="viewToggle" class="btn-gray">게시판형</button></div>
-      <span id="totalText" class="sub-text">총 0건</span>
+      <div class="search-row">
+        <input type="text" id="searchInput" placeholder="기사 검색 (예: 금리, 선거)" aria-label="기사 검색" />
+        <button id="searchBtn" class="btn-blue" type="button">검색</button>
+        <button id="searchResetBtn" class="btn-gray" type="button">초기화</button>
+      </div>
     </section>
 
     <!-- 4. 뉴스 게시판 목록 -->
@@ -95,6 +110,7 @@
   </footer>
 
   <script src="common.js"></script>
+  <script src="weather.js"></script>
   <script src="extras.js"></script>
   <script src="app.js"></script>
 </body>

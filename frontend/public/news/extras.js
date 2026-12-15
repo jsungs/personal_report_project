@@ -99,13 +99,79 @@ async function checkCrawl() {
   } catch (err) { /* 상태 확인 실패는 다음 확인 때 다시 시도 */ }
   finally { crawlBusy = false; }
 }
+// ---------- 별자리 오늘의 운세 ----------
+// 선택 목록에는 한글 이름을 보여주고, 서버에는 option의 value(영어 코드, 예: aries)를 보냄
+let mySign = null;          // 지금 저장된 내 별자리 {code, name, symbol, period}
+let fortuneRequest = 0;     // 늦게 도착한 이전 응답은 무시하기 위한 번호
+
+function fortuneMessage(message) { el('fortuneMessage').textContent = message; }
+
+function openZodiacPicker(open) {
+  el('zodiacPicker').hidden = !open;
+  el('zodiacChange').textContent = open ? '취소' : '별자리 변경';
+  el('zodiacChange').setAttribute('aria-expanded', open);
+  if (open) el('zodiacSelect').value = mySign ? mySign.code : '';
+}
+
+async function loadZodiacSigns() {
+  const signs = await requestApi('/api/zodiac/signs');
+  const select = el('zodiacSelect');
+  select.replaceChildren(new Option('별자리를 선택하세요', ''));
+  for (const s of signs) select.appendChild(new Option(`${s.symbol} ${s.name} (${s.period})`, s.code));
+}
+
+async function loadFortune() {
+  const myRequest = ++fortuneRequest;
+  el('fortuneText').textContent = '';
+  fortuneMessage('오늘의 운세를 불러오는 중… (처음 볼 때는 번역하느라 시간이 걸릴 수 있어요)');
+  try {
+    const data = await requestApi('/api/me/horoscope');
+    if (myRequest !== fortuneRequest) return;
+    mySign = data.sign;
+    el('zodiacChange').hidden = !mySign;
+    if (!mySign) {                       // 아직 별자리를 안 골랐으면 선택 목록부터 보여줌
+      el('zodiacName').hidden = true;
+      openZodiacPicker(true);
+      fortuneMessage('');
+      return;
+    }
+    el('zodiacName').innerHTML = `${cleanText(mySign.symbol)} ${cleanText(mySign.name)}<small>${cleanText(mySign.period)}</small>`;
+    el('zodiacName').hidden = false;
+    el('fortuneText').textContent = data.text;
+    fortuneMessage(data.date + ' 기준 · 재미로 보는 운세예요.');
+  } catch (err) {
+    if (myRequest === fortuneRequest) fortuneMessage(err.message);
+  }
+}
+
+async function saveZodiac() {
+  const code = el('zodiacSelect').value;
+  if (!code) return;
+  el('zodiacSelect').disabled = true;
+  try {
+    mySign = await requestApi('/api/me/zodiac', 'PUT', {sign: code});
+    openZodiacPicker(false);
+    el('zodiacChange').hidden = false;
+    await loadFortune();
+  } catch (err) { fortuneMessage(err.message); }
+  finally { el('zodiacSelect').disabled = false; }
+}
+
+async function setupFortune() {
+  el('zodiacChange').onclick = () => openZodiacPicker(el('zodiacPicker').hidden);
+  el('zodiacSelect').onchange = saveZodiac;
+  try { await loadZodiacSigns(); }
+  catch (err) { fortuneMessage(err.message); return; }
+  loadFortune();
+}
+
 function setupExtras(me) {
   currentUser = me;
   el('stockRefresh').onclick = loadStocks;
   el('stockSearch').onsubmit = searchStocks;
   el('stockAdd').onclick = addStock;
   el('crawlSkip').onclick = () => { crawlSkipped = true; el('crawlAd').hidden = true; };
-  loadStocks(); loadAd();
+  loadStocks(); loadAd(); loadWeather(); setupFortune();
   checkCrawl();
   const timer = setInterval(checkCrawl, 5000);
   window.addEventListener('pagehide', () => clearInterval(timer), {once: true});
