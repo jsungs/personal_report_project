@@ -17,14 +17,15 @@ def prepare_db():
     """기존 DB 볼륨을 지우지 않고 필요한 컬럼과 테이블만 추가"""
     execute('ALTER TABLE users MODIFY password VARCHAR(255) NOT NULL')
     execute("ALTER TABLE articles ADD COLUMN IF NOT EXISTS category VARCHAR(20) NOT NULL DEFAULT '경제'")
-    execute('ALTER TABLE articles ADD COLUMN IF NOT EXISTS keywords TEXT NULL')
     execute('ALTER TABLE articles ADD COLUMN IF NOT EXISTS views INT NOT NULL DEFAULT 0')
     execute('ALTER TABLE articles ADD COLUMN IF NOT EXISTS is_demo TINYINT(1) NOT NULL DEFAULT 0')
     execute('ALTER TABLE articles ADD COLUMN IF NOT EXISTS description TEXT NULL')
     execute('ALTER TABLE articles MODIFY source VARCHAR(100) NOT NULL')
-    execute('ALTER TABLE articles MODIFY tag_code VARCHAR(40) NULL')   # 예전 업종 태그는 더 이상 쓰지 않음
+    # 예전에 쓰다가 지금은 쓰지 않는 컬럼·테이블 정리
+    execute('ALTER TABLE articles DROP COLUMN IF EXISTS tag_code, DROP COLUMN IF EXISTS keywords')
+    execute('ALTER TABLE tags DROP COLUMN IF EXISTS category')
+    execute('DROP TABLE IF EXISTS project_settings')
     execute('CREATE TABLE IF NOT EXISTS user_scraps (user_id INT NOT NULL, article_id INT NOT NULL, PRIMARY KEY(user_id, article_id), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE)')
-    execute('CREATE TABLE IF NOT EXISTS project_settings (name VARCHAR(80) PRIMARY KEY)')
 
     # 공통 태그
     execute('''CREATE TABLE IF NOT EXISTS news_tags (

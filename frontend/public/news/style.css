@@ -108,20 +108,6 @@ input, select {
   margin-bottom: 20px;
 }
 
-.top-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.top-row h1 {
-  font-size: 22px;
-  margin-bottom: 4px;
-}
-
 .search-row {
   display: flex;
   gap: 8px;
@@ -129,14 +115,6 @@ input, select {
 }
 
 .filter-row #searchInput { width: 200px; }
-
-.keyword-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 10px;
-  font-size: 14px;
-}
 
 .btn-blue {
   background-color: #2563eb;
@@ -239,39 +217,6 @@ input, select {
 }
 .tag-line { margin-top: 4px; }
 .tag-line .badge-tag:first-child { margin-left: 0; }
-
-.news-title {
-  display: block;
-  font-size: 18px;
-  font-weight: bold;
-  margin-bottom: 8px;
-}
-
-.news-title:hover {
-  color: #2563eb;
-}
-
-.news-summary {
-  font-size: 14px;
-  color: #475569;
-  margin-bottom: 12px;
-}
-
-.tag {
-  display: inline-block;
-  font-size: 12px;
-  background-color: #f1f5f9;
-  color: #475569;
-  padding: 3px 8px;
-  border-radius: 6px;
-  margin-right: 6px;
-}
-
-.tag.matched {
-  background-color: #dbeafe;
-  color: #1d4ed8;
-  font-weight: bold;
-}
 
 .empty-box {
   background-color: #ffffff;
@@ -410,9 +355,7 @@ input, select {
 .dashboard { display:grid; grid-template-columns: minmax(260px, 310px) minmax(0,1fr); gap:20px; align-items:start; }
 .extra-sidebar,.main-feed { min-width:0; }
 .extra-panel h2,.extra-ad h2 { font-size:16px; }
-.extra-head,.interest-line,.extra-actions { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
-.interest-line { margin:14px 0; color:#475569; font-size:13px; }
-.interest-line strong { display:block; color:#222; font-size:15px; }
+.extra-head,.extra-actions { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
 .extra-actions { justify-content:flex-start; margin-top:10px; }
 .extra-search { display:flex; gap:6px; margin-top:12px; }
 .extra-search input { width:0; flex:1; min-width:0; }
