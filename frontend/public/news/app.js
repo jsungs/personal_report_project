@@ -1,6 +1,6 @@
 // =======================================================
-// 메인화면 / 게시판 / 관심 태그 추천(최대 5개 -> 10개) / 검색(10개)
-// 기사 태그는 추천 계산에만 쓰고 화면에는 보여주지 않습니다.
+// 메인화면 (인스타 프로필 모양) / 피드 / 관심 태그(최대 5개) / 검색(10개)
+// 기사 태그는 추천 계산에만 쓰고 화면에는 보여주지 않습니다. (관리자만 표시)
 // =======================================================
 
 let newsList = [];
@@ -11,14 +11,20 @@ let onlyScraps = false;
 let tableMode = false;
 let saving = false;
 
-let showOnlyRecommended = false;      // '맞춤 추천 (10개)' 메뉴 여부
 let currentCategory = "전체";
 let searchWord = "";
 let currentPage = 1;
 
 const MAX_TAGS = 5;                   // 최대 선택 가능 태그 수
-const RECOMMEND_LIMIT = 10;           // 추천·검색 시 보여줄 최대 기사 수
-const PAGE_SIZE = 10;                // 한 페이지당 기사 수
+const SEARCH_LIMIT = 10;              // 검색 시 보여줄 최대 기사 수
+const PAGE_SIZE = 12;                 // 한 페이지당 기사 수 (피드 3칸 × 4줄)
+
+// 카테고리별 색 (category-colors.md 기준, 값은 style.css의 CSS 변수)
+const CATEGORY_COLORS = {
+  "정치": "var(--category-politics)", "경제": "var(--category-economy)",
+  "사회": "var(--category-society)", "문화": "var(--category-culture)",
+};
+function catColor(category) { return CATEGORY_COLORS[category] || "#64748b"; }
 
 // 기사 제목·요약에 검색어가 있는지 확인
 function hasWord(article, word) {
@@ -37,13 +43,12 @@ function countMatch(article) {
   return count;
 }
 
-// 조건에 맞는 뉴스 골라내고 정렬하기 (맞춤 추천·검색은 최대 10개)
+// 조건에 맞는 뉴스 골라내고 정렬하기 (검색은 최대 10개)
 function getFilteredNews() {
   let result = [];
   for (let i = 0; i < newsList.length; i++) {
     let a = newsList[i];
     if (onlyScraps && !scraps.includes(a.id)) continue;
-    if (showOnlyRecommended && countMatch(a) === 0) continue;
     if (currentCategory !== "전체" && a.category !== currentCategory) continue;
     if (searchWord !== "" && !hasWord(a, searchWord)) continue;
     result.push(a);
@@ -56,10 +61,7 @@ function getFilteredNews() {
     return b.publishedAt.localeCompare(a.publishedAt) || b.id - a.id;
   });
 
-  // 맞춤 추천 메뉴이거나 키워드 검색 중이면 최대 10개까지만 추천
-  if (showOnlyRecommended || searchWord !== "") {
-    return result.slice(0, RECOMMEND_LIMIT);
-  }
+  if (searchWord !== "") return result.slice(0, SEARCH_LIMIT);
   return result;
 }
 
@@ -96,13 +98,47 @@ function openTagPicker(open) {
   document.getElementById("tagToggle").setAttribute("aria-expanded", open);
 }
 
-// 2. 뉴스 게시판 목록 그리기
+// 2. 프로필 (기사·북마크·관심 태그 수, 오늘의 맞춤 기사 수, 내 태그)
+function todayText() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+
+// 맞춤 픽: 관심 태그가 가장 많이 겹치는 기사, 같으면 최신 기사
+function getPick() {
+  const matched = newsList.filter(a => countMatch(a) > 0);
+  matched.sort((a, b) => countMatch(b) - countMatch(a) || b.publishedAt.localeCompare(a.publishedAt));
+  return matched[0];
+}
+
+function drawProfile() {
+  const name = currentUser ? currentUser.username : "";
+  document.getElementById("profileName").textContent = name;
+  document.getElementById("profileAvatar").textContent = (Array.from(name)[0] || "?").toUpperCase();
+  document.getElementById("statArticles").textContent = newsList.length;
+  document.getElementById("statScraps").textContent = scraps.length;
+  document.getElementById("statTags").textContent = myTags.length;
+
+  const today = todayText();
+  const todayMatched = newsList.filter(a => countMatch(a) > 0 && a.publishedAt.startsWith(today)).length;
+  document.getElementById("profileBio").textContent = "태그 맞춤 뉴스 · 오늘의 맞춤 기사 " + todayMatched + "건";
+  document.getElementById("profileTags").textContent = myTags.map(t => "#" + t).join(" ");
+}
+
+// 3. 뉴스 피드 그리기 (카테고리 색 타일) / 게시판형
+const BOOKMARK_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>';
+
+function feedBookmark(id) {
+  const saved = scraps.includes(id);
+  return `<button type="button" class="feed-mark ${saved ? 'saved' : ''}" aria-pressed="${saved}" aria-label="${saved ? '북마크 취소' : '북마크'}" onclick="toggleScrap(${id})">${BOOKMARK_ICON}</button>`;
+}
+
 function drawNewsList(list) {
   let board = document.getElementById("newsList");
+  board.className = tableMode ? "news-list" : "news-list feed-grid";
   if (list.length === 0) {
-    let text = showOnlyRecommended && myTags.length === 0
-      ? "왼쪽 '관심 태그'에서 태그를 고르면 맞춤 기사를 추천해 드려요."
-      : "표시할 뉴스가 없습니다. 실제 기사가 수집되면 표시됩니다.";
+    let text = onlyScraps ? "북마크한 기사가 없습니다." : "표시할 뉴스가 없습니다. 실제 기사가 수집되면 표시됩니다.";
+    board.className = "news-list";
     board.innerHTML = '<div class="empty-box">' + text + '</div>';
     return;
   }
@@ -122,21 +158,21 @@ function drawNewsList(list) {
 
   for (let i = start; i < end; i++) {
     let a = list[i];
+    const star = countMatch(a) > 0 ? '<span class="feed-star" title="맞춤 추천" aria-label="맞춤 추천">★</span>' : '';
     html += `
-      <article class="news-card">
-        <div class="card-top">
-          <div><span class="badge-cat">${cleanText(a.category)}</span>${tagBadges(a.tags)}</div>
-          <span>${cleanText(a.source)} · ${cleanText(a.publishedAt)}</span>
-        </div>
-        <a href="detail.html?id=${a.id}" class="news-title">${cleanText(a.title)}</a>
-        <p class="news-summary">${cleanText(a.summary)}</p>
-        <div class="card-top"><span>조회 ${a.views}</span>${scrapButton(a.id)}</div>
+      <article class="feed-tile" style="--cat:${catColor(a.category)}">
+        <a href="detail.html?id=${a.id}" class="feed-link">
+          <span class="feed-title">${cleanText(a.title)}</span>
+          <span class="feed-meta">${cleanText(a.category)} · 조회 ${a.views}</span>
+          ${isAdmin && a.tags.length ? '<span class="feed-tags">' + tagBadges(a.tags) + '</span>' : ''}
+        </a>
+        <div class="feed-icons">${star}${feedBookmark(a.id)}</div>
       </article>`;
   }
   board.innerHTML = html;
 }
 
-// 3. 페이지 버튼 그리기
+// 4. 페이지 버튼 그리기
 function drawPagination(totalCount) {
   let pageBox = document.getElementById("pageBox");
   let totalPages = Math.ceil(totalCount / PAGE_SIZE);
@@ -153,7 +189,7 @@ function drawPagination(totalCount) {
 
 function drawAll() {
   drawTags();
-  drawStats();
+  drawProfile();
   let filtered = getFilteredNews();
   let totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   if (currentPage > totalPages) currentPage = 1;
@@ -161,7 +197,7 @@ function drawAll() {
   drawPagination(filtered.length);
 }
 
-// 4. 클릭 동작들
+// 5. 클릭 동작들
 async function saveTags(next) {
   if (saving) return;
   saving = true;
@@ -192,20 +228,25 @@ async function toggleScrap(id) {
   } catch (err) { showError(err); }
   finally { saving = false; }
 }
-function drawStats() {
-  const matched = newsList.filter(a => countMatch(a) > 0);
-  const pick = matched.sort((a,b) => countMatch(b)-countMatch(a) || b.publishedAt.localeCompare(a.publishedAt))[0];
-  const box = document.getElementById('todayPick');
-  box.hidden = !pick;
-  if (pick) box.innerHTML = `<h2>오늘의 맞춤 픽</h2><a class="news-title" href="detail.html?id=${pick.id}">${cleanText(pick.title)}</a><p>${cleanText(pick.summary)}</p>`;
+
+// 프로필 버튼: 관심 태그 설정 / 맞춤 추천(맞춤 픽 상세로) / 북마크
+function openTagSetting() {
+  openTagPicker(true);
+  document.getElementById("tagPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function goPick() {
+  const pick = getPick();
+  if (pick) { location.href = "detail.html?id=" + pick.id; return; }
+  document.getElementById("profileMessage").textContent = "관심 태그를 고르면 맞춤 기사를 추천해 드려요.";
+  openTagSetting();
 }
 
 // 출퇴근 핫이슈: 최근 기사 중 금방 읽을 수 있는 짧은 기사 5개 (글자 수는 보여주지 않음)
 function commuteText() {
   const hour = new Date().getHours();
-  if (hour >= 6 && hour < 9) return ['출근길 핫이슈', '출근 시간이에요. 이동하면서 금방 읽을 수 있는 기사 5개'];
-  if (hour >= 18 && hour < 21) return ['퇴근길 핫이슈', '퇴근 시간이에요. 이동하면서 금방 읽을 수 있는 기사 5개'];
-  return ['출퇴근 핫이슈', '출퇴근 시간(6~9시, 18~21시)에 읽기 좋은 짧은 기사 5개'];
+  if (hour >= 6 && hour < 9) return ['출근길 핫이슈', '이동하면서 금방 읽는 기사'];
+  if (hour >= 18 && hour < 21) return ['퇴근길 핫이슈', '이동하면서 금방 읽는 기사'];
+  return ['출퇴근 핫이슈', '짧게 읽기 좋은 기사'];
 }
 async function loadCommute() {
   const box = document.getElementById('commuteBox');
@@ -216,23 +257,24 @@ async function loadCommute() {
     document.getElementById('commuteTitle').textContent = title;
     document.getElementById('commuteSub').textContent = sub;
     document.getElementById('commuteList').innerHTML = rows.map(a =>
-      `<li><a class="commute-item" href="detail.html?id=${a.id}"><span class="commute-name">${cleanText(a.title)}</span>` +
-      `<span class="commute-src">${cleanText(a.source)}</span></a></li>`).join('');
+      `<li class="suggest-card">` +
+      `<span class="suggest-ring"><span class="suggest-avatar" style="--cat:${catColor(a.category)}">${cleanText(Array.from(a.source || '?')[0])}</span></span>` +
+      `<p class="suggest-title">${cleanText(a.title)}</p>` +
+      `<p class="suggest-src">${cleanText(a.source)}</p>` +
+      `<a class="suggest-btn" href="detail.html?id=${a.id}">보기</a></li>`).join('');
   } catch (err) { box.hidden = true; }
-}
-function toggleCommute() {
-  const list = document.getElementById('commuteList');
-  list.hidden = !list.hidden;
-  document.getElementById('commuteToggle').textContent = list.hidden ? '펼치기' : '접기';
-  document.getElementById('commuteToggle').setAttribute('aria-expanded', !list.hidden);
 }
 
 function changeCategory(category, clickedBtn) {
   currentCategory = category;
   currentPage = 1;
-  let btns = document.querySelectorAll(".cat-btn");
-  for (let i = 0; i < btns.length; i++) btns[i].classList.remove("active");
+  let btns = document.querySelectorAll(".story-btn");
+  for (let i = 0; i < btns.length; i++) {
+    btns[i].classList.remove("active");
+    btns[i].setAttribute("aria-pressed", "false");
+  }
   clickedBtn.classList.add("active");
+  clickedBtn.setAttribute("aria-pressed", "true");
   drawAll();
 }
 
@@ -242,14 +284,15 @@ function movePage(page) {
   window.scrollTo(0, 0);
 }
 
-function changeMenu(onlyRecommend, e) {
+// 전체 뉴스 / 북마크 보기 전환 (상단 메뉴와 프로필 '북마크' 버튼이 같이 바뀜)
+function showScraps(on, e) {
   if (e) e.preventDefault();
-  showOnlyRecommended = onlyRecommend;
-  onlyScraps = false;
-  document.getElementById("menuScraps").classList.remove("active");
+  onlyScraps = on;
   currentPage = 1;
-  document.getElementById("menuAll").classList.toggle("active", !onlyRecommend);
-  document.getElementById("menuRecommend").classList.toggle("active", onlyRecommend);
+  document.getElementById("menuAll").classList.toggle("active", !on);
+  document.getElementById("menuScraps").classList.toggle("active", on);
+  document.getElementById("profileScrapBtn").classList.toggle("active", on);
+  document.getElementById("profileScrapBtn").setAttribute("aria-pressed", on);
   drawAll();
 }
 
@@ -269,19 +312,15 @@ document.getElementById("searchResetBtn").onclick = function () {
 document.getElementById("tagReset").onclick = () => saveTags([]);
 document.getElementById("tagToggle").onclick = () => openTagPicker(document.getElementById("tagPicker").hidden);
 document.getElementById("tagDone").onclick = () => openTagPicker(false);
-document.getElementById("menuAll").onclick = e => changeMenu(false, e);
-document.getElementById("menuRecommend").onclick = e => changeMenu(true, e);
-document.getElementById('menuScraps').onclick = e => {
-  e.preventDefault(); onlyScraps = true; showOnlyRecommended = false; currentPage = 1;
-  document.getElementById('menuAll').classList.remove('active');
-  document.getElementById('menuRecommend').classList.remove('active');
-  document.getElementById('menuScraps').classList.add('active'); drawAll();
-};
-document.getElementById('commuteToggle').onclick = toggleCommute;
+document.getElementById("menuAll").onclick = e => showScraps(false, e);
+document.getElementById('menuScraps').onclick = e => showScraps(true, e);
+document.getElementById('profileTagBtn').onclick = openTagSetting;
+document.getElementById('profilePickBtn').onclick = goPick;
+document.getElementById('profileScrapBtn').onclick = () => showScraps(!onlyScraps);
 document.getElementById('sortMode').onchange = () => { currentPage = 1; drawAll(); };
 document.getElementById('viewToggle').onclick = () => {
   tableMode = !tableMode;
-  document.getElementById('viewToggle').textContent = tableMode ? '카드형' : '게시판형'; drawAll();
+  document.getElementById('viewToggle').textContent = tableMode ? '피드형' : '게시판형'; drawAll();
 };
 document.getElementById('mobileMenu').onclick = () => {
   const open = document.getElementById('mainMenu').classList.toggle('open');
@@ -299,9 +338,10 @@ async function init() {
     const me = await setupUser();
     setupExtras(me);
     await refreshNews();
-    // 처음 들어오면 맞춤 추천 게시판으로 보여줌. 관심 태그가 없으면 추천할 게 없으니 전체 뉴스 + 태그 선택 펼침
-    if (myTags.length > 0) changeMenu(true);
-    else openTagPicker(true);
+    // 지하철 노선 브리핑의 '북마크 보기'로 들어오면 북마크 목록부터 보여줌
+    if (new URLSearchParams(location.search).get('view') === 'scraps') showScraps(true);
+    // 관심 태그가 없으면 태그 선택을 펼쳐서 보여줌
+    else if (myTags.length === 0) openTagPicker(true);
   } catch (err) { showError(err); }
 }
 init();

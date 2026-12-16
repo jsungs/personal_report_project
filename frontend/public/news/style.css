@@ -1,3 +1,11 @@
+/* 분야별 색상 (category-colors.md) */
+:root {
+  --category-politics: #6D4AC6;
+  --category-economy: #0F8A5F;
+  --category-society: #D9730D;
+  --category-culture: #D6336C;
+}
+
 /* 기본 여백 초기화 */
 * {
   box-sizing: border-box;
@@ -183,26 +191,6 @@ input, select {
   margin-bottom: 16px;
 }
 
-.category-box {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.cat-btn {
-  background-color: #ffffff;
-  color: #475569;
-  border: 1px solid #cbd5e1;
-  padding: 8px 14px;
-  font-weight: 600;
-}
-
-.cat-btn.active {
-  background-color: #1e293b;
-  color: #ffffff;
-  border-color: #1e293b;
-}
-
 .sort-row {
   display: flex;
   align-items: center;
@@ -216,17 +204,6 @@ input, select {
   display: flex;
   flex-direction: column;
   gap: 14px;
-}
-
-.news-card {
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 18px;
-}
-
-.news-card:hover {
-  border-color: #2563eb;
 }
 
 .card-top {
@@ -420,7 +397,6 @@ input, select {
 .scrap-btn { padding:5px 10px; background:#e2e8f0; color:#334155; }
 .scrap-btn.saved { background:#dbeafe; color:#1d4ed8; }
 #keywordStats { margin-top:10px; }
-#todayPick h2 { font-size:16px; color:#2563eb; }
 .page-box { flex-wrap:wrap; }
 @media(max-width:700px) {
  .mobile-menu { display:block; }
@@ -488,19 +464,68 @@ input, select {
 @media(max-width:900px) { .dashboard { grid-template-columns: minmax(0,1fr); } .extra-sidebar { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:12px; } .extra-sidebar .box { margin-bottom:0; } }
 @media(max-width:480px) { .extra-sidebar { display:block; } .extra-sidebar .box { margin-bottom:12px; } }
 
-/* ---------- 출퇴근 핫이슈 (맞춤 픽 아래) ---------- */
-.box.commute { background:#1e3a8a; color:#fff; border:0; }
-.commute-head { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
-.commute-title { font-size:17px; }
-.commute-sub { margin-top:2px; font-size:13px; color:rgba(255,255,255,.7); }
-.commute .btn-gray { background:rgba(255,255,255,.15); color:#fff; }
-.commute .btn-gray:hover { background:rgba(255,255,255,.25); }
-.commute-list { list-style:none; margin-top:10px; counter-reset:hot; }
-.commute-list li { counter-increment:hot; }
-.commute-list li + li { border-top:1px solid rgba(255,255,255,.12); }
-.commute-item { display:flex; align-items:center; gap:14px; padding:10px 0; color:#fff; text-decoration:none; }
-.commute-item::before { content:counter(hot, decimal-leading-zero); font-size:13px; font-weight:700; color:rgba(255,255,255,.45); font-variant-numeric:tabular-nums; }
-.commute-name { flex:1; font-weight:500; overflow-wrap:anywhere; }
-.commute-src { flex-shrink:0; font-size:12px; color:rgba(255,255,255,.6); }
-.commute-item:hover .commute-name { text-decoration:underline; text-underline-offset:3px; }
-.commute :focus-visible { outline:2px solid #fff; outline-offset:2px; }
+/* ---------- 인스타 모양: 프로필 ---------- */
+.profile { padding:24px; }
+.profile-top { display:flex; align-items:center; gap:28px; }
+.profile-avatar { width:96px; height:96px; flex-shrink:0; border-radius:50%; background:#eef2ff; border:1px solid #e2e8f0; display:grid; place-items:center; font-size:38px; font-weight:800; color:#1e3a8a; }
+.profile-name { display:flex; align-items:center; gap:6px; font-size:18px; font-weight:700; }
+.profile-check { width:18px; height:18px; border-radius:50%; background:#3b82f6; color:#fff; font-size:11px; display:grid; place-items:center; }
+.profile-stats { list-style:none; display:flex; gap:36px; margin-top:10px; }
+.profile-stats li { display:flex; flex-direction:column; }
+.profile-stats strong { font-size:18px; }
+.profile-stats span { font-size:13px; color:#475569; }
+.profile-bio { margin-top:16px; font-size:14px; color:#334155; }
+.profile-tags { margin-top:2px; font-size:14px; color:#4f46e5; }
+.profile-tags:empty, .profile-bio:empty { display:none; }
+.profile-actions { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:14px; }
+.profile-btn { background:#eef0f4; color:#1e293b; padding:9px 8px; font-weight:700; font-size:14px; }
+.profile-btn:hover { background:#e2e5eb; }
+.profile-btn.primary, .profile-btn.active { background:#5562ea; color:#fff; }
+.profile-btn.primary:hover, .profile-btn.active:hover { background:#4451d8; }
+#profileMessage:empty { display:none; }
+#profileMessage { margin-top:8px; }
+
+/* 카테고리: 스토리 동그라미 */
+.story-row { display:flex; gap:18px; margin-top:18px; overflow-x:auto; padding:2px; }
+.story-btn { background:none; padding:0; display:flex; flex-direction:column; align-items:center; gap:6px; font-size:13px; color:#334155; }
+.story-circle { width:62px; height:62px; border-radius:50%; background:var(--cat); color:#fff; font-size:20px; font-weight:800; display:grid; place-items:center; border:3px solid #fff; box-shadow:0 0 0 2px #cbd5e1; }
+.story-btn.active .story-circle { box-shadow:0 0 0 2px #111827; }
+.story-btn.active { color:#111827; font-weight:700; }
+
+/* 출퇴근 핫이슈: '회원님을 위한 추천' 카드 */
+.suggest-head { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+.suggest-head h2 { font-size:16px; }
+.suggest-list { list-style:none; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(160px,1fr); gap:12px; overflow-x:auto; padding-bottom:4px; }
+.suggest-card { border:1px solid #e2e8f0; border-radius:12px; padding:14px 12px; display:flex; flex-direction:column; align-items:center; text-align:center; min-width:0; }
+.suggest-ring { padding:3px; border-radius:50%; background:linear-gradient(45deg,#fbbf24,#f43f5e,#d946ef); }
+.suggest-avatar { width:58px; height:58px; border-radius:50%; background:var(--cat); color:#fff; border:3px solid #fff; display:grid; place-items:center; font-size:20px; font-weight:800; }
+.suggest-title { margin-top:10px; font-size:13px; font-weight:700; line-height:1.4; color:#111827; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; min-height:2.8em; }
+.suggest-src { margin-top:6px; font-size:13px; color:#64748b; }
+.suggest-btn { margin-top:10px; width:100%; background:#5562ea; color:#fff; border-radius:8px; padding:8px; font-size:14px; font-weight:700; }
+.suggest-btn:hover { background:#4451d8; }
+
+/* 뉴스 피드: 카테고리 색 타일 3칸 */
+.feed-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:3px; }
+.feed-tile { position:relative; aspect-ratio:3/4; background:var(--cat); color:#fff; overflow:hidden; }
+.feed-link { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:center; gap:10px; padding:16px; }
+.feed-link:hover { background:rgba(0,0,0,.08); }
+.feed-title { font-size:17px; font-weight:800; line-height:1.4; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; overflow-wrap:anywhere; }
+.feed-meta { font-size:12px; opacity:.9; }
+.feed-tags .badge-tag { margin:0 4px 0 0; background:rgba(255,255,255,.2); color:#fff; border-color:transparent; }
+.feed-icons { position:absolute; top:8px; right:8px; display:flex; align-items:center; gap:4px; }
+.feed-star { font-size:20px; line-height:1; text-shadow:0 1px 2px rgba(0,0,0,.2); }
+.feed-mark { background:none; padding:2px; display:grid; place-items:center; border-radius:6px; }
+.feed-mark svg { fill:none; stroke:#fff; stroke-width:2; stroke-linejoin:round; }
+.feed-mark.saved svg { fill:#fff; }
+.feed-mark:hover { background:rgba(255,255,255,.2); }
+.feed-tile :focus-visible { outline:3px solid #fff; outline-offset:-3px; }
+
+@media(max-width:600px) {
+ .profile-top { gap:16px; }
+ .profile-avatar { width:72px; height:72px; font-size:28px; }
+ .profile-stats { gap:20px; }
+ .profile-actions { grid-template-columns:1fr 1fr; }
+ .profile-actions .primary { grid-column:1 / -1; }
+ .feed-grid { grid-template-columns:repeat(2,1fr); }
+ .feed-title { font-size:15px; }
+}
