@@ -504,16 +504,16 @@ input, select {
 .suggest-btn { margin-top:10px; width:100%; background:#5562ea; color:#fff; border-radius:8px; padding:8px; font-size:14px; font-weight:700; }
 .suggest-btn:hover { background:#4451d8; }
 
-/* 뉴스 피드: 카테고리 색 타일 3칸 */
-.feed-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:3px; }
+/* 뉴스 피드: 카테고리 색 타일 4칸 (예전 3칸보다 약 1.3배 작게) */
+.feed-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:3px; }
 .feed-tile { position:relative; aspect-ratio:3/4; background:var(--cat); color:#fff; overflow:hidden; }
-.feed-link { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:center; gap:10px; padding:16px; }
+.feed-link { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:center; gap:8px; padding:12px; }
 .feed-link:hover { background:rgba(0,0,0,.08); }
-.feed-title { font-size:17px; font-weight:800; line-height:1.4; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; overflow-wrap:anywhere; }
-.feed-meta { font-size:12px; opacity:.9; }
+.feed-title { font-size:14px; font-weight:800; line-height:1.4; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; overflow-wrap:anywhere; }
+.feed-meta { font-size:11px; opacity:.9; }
 .feed-tags .badge-tag { margin:0 4px 0 0; background:rgba(255,255,255,.2); color:#fff; border-color:transparent; }
-.feed-icons { position:absolute; top:8px; right:8px; display:flex; align-items:center; gap:4px; }
-.feed-star { font-size:20px; line-height:1; text-shadow:0 1px 2px rgba(0,0,0,.2); }
+.feed-icons { position:absolute; top:6px; right:6px; display:flex; align-items:center; gap:4px; }
+.feed-star { font-size:16px; line-height:1; text-shadow:0 1px 2px rgba(0,0,0,.2); }
 .feed-mark { background:none; padding:2px; display:grid; place-items:center; border-radius:6px; }
 .feed-mark svg { fill:none; stroke:#fff; stroke-width:2; stroke-linejoin:round; }
 .feed-mark.saved svg { fill:#fff; }

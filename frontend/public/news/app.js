@@ -17,7 +17,7 @@ let currentPage = 1;
 
 const MAX_TAGS = 5;                   // 최대 선택 가능 태그 수
 const SEARCH_LIMIT = 10;              // 검색 시 보여줄 최대 기사 수
-const PAGE_SIZE = 12;                 // 한 페이지당 기사 수 (피드 3칸 × 4줄)
+const PAGE_SIZE = 12;                 // 한 페이지당 기사 수 (피드 4칸 × 3줄)
 
 // 카테고리별 색 (category-colors.md 기준, 값은 style.css의 CSS 변수)
 const CATEGORY_COLORS = {
@@ -126,7 +126,7 @@ function drawProfile() {
 }
 
 // 3. 뉴스 피드 그리기 (카테고리 색 타일) / 게시판형
-const BOOKMARK_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>';
+const BOOKMARK_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>';
 
 function feedBookmark(id) {
   const saved = scraps.includes(id);
@@ -206,7 +206,7 @@ async function saveTags(next) {
     document.getElementById("tagMessage").textContent = "";
     currentPage = 1;
     drawAll();
-    loadAd();   // 광고는 첫 번째 관심 태그 기준
+    loadAd();   // 광고는 관심 태그 중 하나를 무작위로 골라서
   } catch (err) { showError(err); }
   finally { saving = false; }
 }

@@ -8,7 +8,7 @@ export default function LoadingPage({ onDone }) {
   const [ad, setAd] = useState(null)
   const [imageFailed, setImageFailed] = useState(false)
 
-  // 광고: 첫 번째 관심 태그 기준 (태그가 없으면 default)
+  // 광고: 관심 태그 중 하나를 무작위로 (태그가 없으면 default)
   useEffect(() => {
     api('/api/ads/me').then(setAd).catch(() => setAd(null))
   }, [])
