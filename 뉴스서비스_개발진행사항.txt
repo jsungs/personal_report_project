@@ -40,11 +40,12 @@
 --------------------------------------------------
 - users: 회원 및 관리자 정보
 - articles: 뉴스 기사 정보
-- tags: 관심 업종 정보
-- user_keywords: 회원별 관심 키워드
+- tags: 관심종목 업종 그룹
+- news_tags / article_tags: 기사 공통 태그와 기사별 태그
+- user_tags: 회원별 관심 태그
 - user_scraps: 회원별 스크랩 기사
 - user_stocks: 회원별 관심 주식 종목
-- project_settings: 시스템 내부 설정
+- horoscopes: 별자리 오늘의 운세
 
 MariaDB와 DBeaver 연결을 통해 데이터베이스를 직접 조회·수정·관리할 수 있도록 환경을 구축함.
 

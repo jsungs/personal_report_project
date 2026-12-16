@@ -93,7 +93,7 @@ SQL 편집기에서 실행:
     SHOW TABLES;
     SELECT * FROM users;
     SELECT * FROM articles;
-    SELECT * FROM user_keywords;
+    SELECT * FROM user_tags;
     SELECT * FROM user_scraps;
     SELECT * FROM user_stocks;
     SELECT * FROM tags;

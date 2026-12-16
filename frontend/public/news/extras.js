@@ -123,7 +123,7 @@ async function loadZodiacSigns() {
 async function loadFortune() {
   const myRequest = ++fortuneRequest;
   el('fortuneText').textContent = '';
-  fortuneMessage('오늘의 운세를 불러오는 중… (처음 볼 때는 번역하느라 시간이 걸릴 수 있어요)');
+  fortuneMessage('오늘의 운세를 불러오는 중…');
   try {
     const data = await requestApi('/api/me/horoscope');
     if (myRequest !== fortuneRequest) return;
@@ -140,7 +140,7 @@ async function loadFortune() {
     el('fortuneText').textContent = data.text;
     fortuneMessage(data.date + ' 기준 · 재미로 보는 운세예요.');
   } catch (err) {
-    if (myRequest === fortuneRequest) fortuneMessage(err.message);
+    if (myRequest === fortuneRequest) fortuneMessage('');   // 실패하면 아무 말도 띄우지 않음
   }
 }
 
@@ -153,7 +153,7 @@ async function saveZodiac() {
     openZodiacPicker(false);
     el('zodiacChange').hidden = false;
     await loadFortune();
-  } catch (err) { fortuneMessage(err.message); }
+  } catch (err) { fortuneMessage(''); }
   finally { el('zodiacSelect').disabled = false; }
 }
 
@@ -161,7 +161,7 @@ async function setupFortune() {
   el('zodiacChange').onclick = () => openZodiacPicker(el('zodiacPicker').hidden);
   el('zodiacSelect').onchange = saveZodiac;
   try { await loadZodiacSigns(); }
-  catch (err) { fortuneMessage(err.message); return; }
+  catch (err) { fortuneMessage(''); return; }
   loadFortune();
 }
 

@@ -77,12 +77,12 @@ def get_today_horoscope(sign):
             text_en = fetch_horoscope(sign)
         except Exception as e:
             print("운세 API 실패:", e)
-            raise HTTPException(502, "운세를 불러오지 못했습니다. 잠시 후 다시 시도하세요.")
+            raise HTTPException(502, "운세를 불러오지 못했습니다.")
         try:
             text_ko = translate_to_korean(text_en, SIGN_INFO[sign]["name"])
         except Exception as e:
             print("운세 번역 실패:", e)
-            raise HTTPException(503, "운세를 번역하지 못했습니다. Ollama가 켜져 있는지 확인하세요.")
+            raise HTTPException(503, "운세를 불러오지 못했습니다.")
         execute("INSERT INTO horoscopes (sign, fortune_date, text_en, text_ko) VALUES (%s,%s,%s,%s) "
                 "ON DUPLICATE KEY UPDATE text_en=VALUES(text_en), text_ko=VALUES(text_ko)",
                 (sign, today, text_en, text_ko))

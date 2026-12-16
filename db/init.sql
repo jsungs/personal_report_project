@@ -7,8 +7,7 @@ SET NAMES utf8mb4;
 -- 관심종목 업종 그룹 (업종 22개 + 시황 + 기타 = 24개). 기사 태그와는 별개입니다.
 CREATE TABLE tags (
     code      VARCHAR(40)  PRIMARY KEY,           -- 영어 코드
-    name      VARCHAR(50)  NOT NULL,              -- 화면에 보이는 한글 이름
-    category  VARCHAR(20)  NOT NULL DEFAULT 'economy'
+    name      VARCHAR(50)  NOT NULL               -- 화면에 보이는 한글 이름
 );
 
 -- 사용자
@@ -30,12 +29,10 @@ CREATE TABLE articles (
     description   TEXT         NULL,                -- RSS 요약
     body          MEDIUMTEXT   NOT NULL,
     body_length   INT          NOT NULL,
-    tag_code      VARCHAR(40)  NULL,                -- 예전 업종 태그 (지금은 사용 안 함)
     summary       TEXT         NULL,                -- 상세보기에서 요약 버튼을 누르면 저장
     published_at  DATETIME     NOT NULL,
     created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     category      VARCHAR(20)  NOT NULL DEFAULT '경제',   -- 정치, 사회, 경제, 문화 (수집한 RSS 기준)
-    keywords      TEXT NULL,
     views         INT NOT NULL DEFAULT 0,
     is_demo       TINYINT(1) NOT NULL DEFAULT 0
 );
@@ -81,7 +78,6 @@ CREATE TABLE user_scraps (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE
 );
-CREATE TABLE project_settings (name VARCHAR(80) PRIMARY KEY);
 
 -- 별자리 오늘의 운세 (번역한 운세를 별자리·날짜별로 저장해서 같은 날 다시 번역하지 않음)
 CREATE TABLE horoscopes (
@@ -106,31 +102,31 @@ CREATE TABLE user_stocks (
     FOREIGN KEY (tag_code) REFERENCES tags(code)
 );
 
-INSERT INTO tags (code, name, category) VALUES
-('automobile', '자동차·부품', 'economy'),
-('battery_electric', '2차전지·전기장비', 'economy'),
-('bio_healthcare', '제약·바이오·의료기기', 'economy'),
-('business_service', '사업서비스·지주회사', 'economy'),
-('chemical', '화학·플라스틱', 'economy'),
-('construction_realestate', '건설·건자재·부동산', 'economy'),
-('education', '교육', 'economy'),
-('electronics', '전자·IT하드웨어', 'economy'),
-('energy_environment', '에너지·유틸리티·환경', 'economy'),
-('finance', '금융', 'economy'),
-('food_beverage', '음식료·농수산', 'economy'),
-('machinery', '기계·정밀기기', 'economy'),
-('media_entertainment', '미디어·엔터·광고', 'economy'),
-('paper_wood_consumer', '종이·목재·생활용품', 'economy'),
-('retail_wholesale', '유통·도소매', 'economy'),
-('semiconductor', '반도체', 'economy'),
-('ship_aero_defense', '조선·항공·방산', 'economy'),
-('software_telecom', '소프트웨어·IT서비스·통신', 'economy'),
-('steel_metal', '철강·금속', 'economy'),
-('textile_fashion', '섬유·의류·패션', 'economy'),
-('transport_logistics', '운송·물류', 'economy'),
-('travel_leisure', '여행·레저·숙박', 'economy'),
-('market_overview', '시황', 'economy'),
-('etc', '기타', 'economy');
+INSERT INTO tags (code, name) VALUES
+('automobile', '자동차·부품'),
+('battery_electric', '2차전지·전기장비'),
+('bio_healthcare', '제약·바이오·의료기기'),
+('business_service', '사업서비스·지주회사'),
+('chemical', '화학·플라스틱'),
+('construction_realestate', '건설·건자재·부동산'),
+('education', '교육'),
+('electronics', '전자·IT하드웨어'),
+('energy_environment', '에너지·유틸리티·환경'),
+('finance', '금융'),
+('food_beverage', '음식료·농수산'),
+('machinery', '기계·정밀기기'),
+('media_entertainment', '미디어·엔터·광고'),
+('paper_wood_consumer', '종이·목재·생활용품'),
+('retail_wholesale', '유통·도소매'),
+('semiconductor', '반도체'),
+('ship_aero_defense', '조선·항공·방산'),
+('software_telecom', '소프트웨어·IT서비스·통신'),
+('steel_metal', '철강·금속'),
+('textile_fashion', '섬유·의류·패션'),
+('transport_logistics', '운송·물류'),
+('travel_leisure', '여행·레저·숙박'),
+('market_overview', '시황'),
+('etc', '기타');
 
 -- 테스트용 사용자 (관리자 1명, 일반 1명)
 INSERT INTO users (username, password, is_admin) VALUES
