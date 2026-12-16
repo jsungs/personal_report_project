@@ -48,7 +48,7 @@ def run():
         assert call(user,'/api/me/tags','PUT',{'tags':tags[:2]}) == tags[:2]
         call(user,'/api/me/tags','PUT',{'tags':tags[:6]},400)
         call(user,'/api/me/tags','PUT',{'tags':['없는태그']},400)
-        assert call(user,'/api/ads/me')['tag_name'] == tags[0]
+        assert call(user,'/api/ads/me')['tag_name'] in tags[:2]   # 관심 태그 중 하나를 무작위로 고름
         articles = call(user,'/api/news')
         assert all(not a['isDemo'] for a in articles)
         assert all(isinstance(a['tags'], list) and 'keywords' not in a for a in articles)

@@ -286,7 +286,7 @@ input:focus, select:focus {
 }
 .loading-card {
   width: 100%;
-  max-width: 560px;
+  max-width: 920px;
   padding: 28px;
 }
 .ad-box {
@@ -323,61 +323,231 @@ input:focus, select:focus {
   border-radius: 4px;
   padding: 0 6px;
 }
-.loading-info {
-  margin-top: 24px;
+.loading-all {
+  margin: 20px 0;
 }
-.loading-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  margin-bottom: 8px;
+/* ---------- 지하철 노선 브리핑 (수집 광고 화면) ---------- */
+.metro-box {
+  --route: #16a34a;        /* 노선 색 */
+  --route-soft: #c9ead4;   /* 선로 색 */
+  --route-dark: #15803d;   /* 글자용 진한 색 */
 }
-.loading-title {
-  font-weight: 700;
-  margin: 0;
-}
-.loading-count {
+.metro.back { --route: #7c3aed; --route-soft: #e4d8fb; --route-dark: #6d28d9; }
+.metro.gap { --route: #ea580c; --route-soft: #fbdcc8; --route-dark: #c2410c; }
+.metro-note {
   color: var(--muted);
   font-size: 14px;
+  margin: 12px 0 0;
 }
-.progress {
-  height: 6px;
-  background: var(--line);
+.metro-routes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.metro-pill {
+  --pill: #16a34a;
+  border: 2px solid var(--pill);
+  background: var(--surface);
+  color: var(--pill);
   border-radius: 999px;
-  overflow: hidden;
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
 }
-.progress-bar {
-  height: 100%;
-  background: var(--brand);
-  border-radius: 999px;
-  transition: width 0.4s ease;
+.metro-pill.back { --pill: #7c3aed; }
+.metro-pill.gap { --pill: #ea580c; }
+.metro-pill.active {
+  background: var(--pill);
+  color: #fff;
 }
-.progress.indeterminate .progress-bar {
-  width: 30%;
-  animation: slide 1.2s ease-in-out infinite;
+.metro-summary {
+  margin: 16px 0 4px;
+  font-size: 14px;
+  color: var(--ink-2);
 }
-@keyframes slide {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(340%); }
+.metro-line {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 6px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(76px, 1fr);
+  overflow-x: auto;
 }
-@media (prefers-reduced-motion: reduce) {
-  .progress.indeterminate .progress-bar {
-    animation: none;
-    width: 100%;
-    opacity: 0.4;
-  }
+.metro-stop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 36px 6px 0;
+  text-align: center;
+  min-width: 0;
 }
-.loading-detail {
-  color: var(--muted);
+/* 선로: 역마다 좌우 반쪽씩 그려서 이어 붙임 */
+.metro-stop::before {
+  content: '';
+  position: absolute;
+  top: 50px;
+  left: 0;
+  right: 0;
+  height: 8px;
+  background: var(--route-soft);
+}
+.metro-stop:first-child::before { left: 50%; }
+.metro-stop:last-child::before { right: 50%; }
+.metro-train {
+  position: absolute;
+  top: 0;
+  font-size: 20px;
+  line-height: 28px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #1f2937;
+}
+.metro-dot {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  margin: 4px 0;
+  border-radius: 50%;
+  border: 4px solid var(--route);
+  background: var(--surface);
+  color: var(--route);
   font-size: 13px;
-  margin: 10px 0 0;
+  font-weight: 800;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+}
+.metro-stop.passed .metro-dot {
+  background: var(--route);
+  color: #fff;
+}
+.metro-stop.current .metro-dot {
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  box-shadow: 0 0 0 6px rgba(0, 0, 0, 0.06);
+}
+.metro-stop.terminal .metro-dot {
+  border-style: dashed;
+  font-size: 12px;
+}
+.metro-name {
+  margin-top: 8px;
+  width: 100%;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.loading-skip {
-  margin-top: 16px;
-  text-align: center;
+.metro-stop.current .metro-name { color: var(--ink); }
+.metro-min {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.metro-card {
+  margin-top: 20px;
+  background: #f6f8fb;
+  border-left: 6px solid var(--route);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  padding: 20px 24px;
+}
+.metro-where {
+  margin: 0;
+  font-size: 13px;
+  color: var(--route-dark);
+}
+.metro-title {
+  margin: 10px 0 8px;
+  font-size: 21px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.metro-body {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--ink-2);
+  white-space: pre-line;
+  /* 기본은 8줄까지만 보여 주고 나머지는 … ('기사 보기'를 누르면 전체) */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 8;
+  line-clamp: 8;
+  overflow: hidden;
+}
+.metro-body.open {
+  display: block;
+  -webkit-line-clamp: unset;
+  line-clamp: none;
+  overflow: visible;
+}
+.metro-meta {
+  margin: 14px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.metro-transfer {
+  margin: 10px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #b45309;
+}
+.metro-actions,
+.metro-end-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+.metro-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: 10px 16px;
+  background: #e2e8f0;
+  color: #1e293b;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+.metro-btn:hover { background: #cbd5e1; }
+.metro-btn:disabled { opacity: 0.45; cursor: default; }
+.metro-btn.next {
+  background: #1d4ed8;
+  color: #fff;
+}
+.metro-btn.next:hover { background: #1e40af; }
+.metro-actions .metro-btn.next { margin-left: auto; }
+.metro-end { text-align: center; }
+.metro-end-title {
+  margin: 0;
+  font-size: 20px;
+  color: var(--ink);
+}
+.metro-end-sub {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.metro-end-actions { justify-content: center; }
+@media (max-width: 700px) {
+  .loading-card { padding: 18px; }
+  .metro-card { padding: 16px; }
+  .metro-title { font-size: 19px; }
+  .metro-actions .metro-btn { flex: 1 1 40%; }
+  .metro-actions .metro-btn.next { margin-left: 0; }
 }
 
 /* ---------- 헤더 (위에 고정) ---------- */

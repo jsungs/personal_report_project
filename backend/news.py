@@ -146,6 +146,23 @@ def register_news(app, get_login_user, get_admin_user):
         return [{'id': r['id'], 'title': r['title'], 'category': r['category'],
                  'source': SOURCE_NAMES.get(r['source'], r['source'])} for r in rows]
 
+    @app.get('/api/news/previews')
+    def news_previews(ids: str, request: Request):
+        """지하철 노선 브리핑용: 기사 본문 전체와 읽는 시간(분). 조회수는 올리지 않음
+        ids는 '3,5,9'처럼 쉼표로 이은 기사 번호 (최대 8개)"""
+        get_login_user(request)
+        id_list = [int(x) for x in ids.split(',') if x.strip().isdigit()][:8]
+        if not id_list:
+            return []
+        marks = ','.join(['%s'] * len(id_list))
+        rows = query_all(
+            'SELECT id, COALESCE(NULLIF(body, \'\'), description, \'\') AS body, '
+            'COALESCE(body_length, CHAR_LENGTH(body), 0) AS length '
+            f'FROM articles WHERE id IN ({marks})', tuple(id_list))
+        # 한국어 기사는 1분에 약 500자 읽는다고 보고(올림), 1~10분 사이로 맞춤 (글자 수는 화면에 보내지 않음)
+        return [{'id': r['id'], 'body': r['body'],
+                 'minutes': min(10, max(1, -(-r['length'] // 500)))} for r in rows]
+
     @app.get('/api/news/{article_id}')
     def news_detail(article_id: int, request: Request):
         get_login_user(request)
