@@ -504,3 +504,25 @@ input, select {
 .commute-src { flex-shrink:0; font-size:12px; color:rgba(255,255,255,.6); }
 .commute-item:hover .commute-name { text-decoration:underline; text-underline-offset:3px; }
 .commute :focus-visible { outline:2px solid #fff; outline-offset:2px; }
+
+#profile { min-width:0; color:#17233a; }
+#profileTitle { font-size:24px; outline:none; }
+#profile .box { margin:18px 0; padding:clamp(16px,3vw,30px); }
+#profile h2 { font-size:20px; overflow-wrap:anywhere; }
+#profileDetails { color:#506580; margin:8px 0 22px; }
+.profile-summary .extra-head { border-top:1px solid #e2e8f0; padding-top:20px; }
+.profile-summary h3 { font-size:16px; }
+#profileCount { color:#2563eb; margin-left:6px; font-size:14px; }
+#profileInterests { margin:14px 0 0; color:#506580; overflow-wrap:anywhere; }
+#profileInterests .keyword-btn { cursor:default; padding:8px 16px; font-size:14px; }
+#profileForm { display:grid; gap:16px; }
+#profileForm input { display:block; width:100%; padding:10px; margin-top:6px; border:1px solid #bbc8d9; border-radius:8px; }
+#profileStatus:empty { display:none; }
+#profileStatus { color:#334155; }
+#withdraw { float:right; color:#a82a35; }
+#protectedMain:has(#profile:not([hidden])) { align-items:start; }
+body:has(#profile:not([hidden])) #mainMenu .active:not(#myPage) { color:#475569; border-color:transparent; }
+@media (max-width: 960px) {
+  #protectedMain:has(#profile:not([hidden])) { grid-template-columns:minmax(0,1fr); }
+  #profile { grid-row:1; }
+}

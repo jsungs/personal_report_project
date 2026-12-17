@@ -3,7 +3,8 @@
 // 기사 태그는 추천 계산에만 쓰고 화면에는 보여주지 않습니다.
 // =======================================================
 
-let newsList = [];
+let newsList = null;
+let requestVersion = 0;
 let tagList = [];        // 고를 수 있는 전체 태그 (서버의 news_tags)
 let myTags = [];         // 내가 고른 관심 태그 이름 (최대 5개)
 let scraps = [];
@@ -38,12 +39,10 @@ function countMatch(article) {
 }
 
 // 조건에 맞는 뉴스 골라내고 정렬하기 (맞춤 추천·검색은 최대 10개)
-function getFilteredNews() {
+function getFilteredNews(rows) {
   let result = [];
-  for (let i = 0; i < newsList.length; i++) {
-    let a = newsList[i];
-    if (onlyScraps && !scraps.includes(a.id)) continue;
-    if (showOnlyRecommended && countMatch(a) === 0) continue;
+  for (let i = 0; i < rows.length; i++) {
+    let a = rows[i];
     if (currentCategory !== "전체" && a.category !== currentCategory) continue;
     if (searchWord !== "" && !hasWord(a, searchWord)) continue;
     result.push(a);
@@ -57,7 +56,7 @@ function getFilteredNews() {
   });
 
   // 맞춤 추천 메뉴이거나 키워드 검색 중이면 최대 10개까지만 추천
-  if (showOnlyRecommended || searchWord !== "") {
+  if (searchWord !== "") {
     return result.slice(0, RECOMMEND_LIMIT);
   }
   return result;
@@ -75,6 +74,7 @@ function makeTagButton(name) {
 }
 
 function drawTags() {
+  drawProfileTags();
   document.getElementById("tagCount").textContent = myTags.length + "/" + MAX_TAGS;
 
   let myBox = document.getElementById("myTagBox");
@@ -151,10 +151,39 @@ function drawPagination(totalCount) {
   pageBox.innerHTML = html;
 }
 
-function drawAll() {
+async function drawAll() {
+  const version = ++requestVersion;
   drawTags();
-  drawStats();
-  let filtered = getFilteredNews();
+  let filtered;
+  try {
+    if (showOnlyRecommended) {
+      const query = new URLSearchParams({
+        sort: document.getElementById('sortMode').value,
+        category: currentCategory === '전체' ? '' : currentCategory,
+        q: searchWord
+      });
+      filtered = await requestApi('/api/news/recommended?' + query);
+    } else if (onlyScraps) {
+      filtered = getFilteredNews(await requestApi('/api/me/scraps/articles'));
+    } else {
+      if (!newsList) {
+        const rows = await requestApi('/api/news');
+        if (version !== requestVersion) return;
+        newsList = rows;
+      }
+      filtered = getFilteredNews(newsList);
+    }
+    if (version !== requestVersion) return;
+    drawStats(filtered);
+  } catch (err) {
+    if (version === requestVersion) {
+      drawStats([]);
+      drawNewsList([]);
+      drawPagination(0);
+      showError(err);
+    }
+    return;
+  }
   let totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   if (currentPage > totalPages) currentPage = 1;
   drawNewsList(filtered);
@@ -192,8 +221,8 @@ async function toggleScrap(id) {
   } catch (err) { showError(err); }
   finally { saving = false; }
 }
-function drawStats() {
-  const matched = newsList.filter(a => countMatch(a) > 0);
+function drawStats(rows) {
+  const matched = rows.filter(a => countMatch(a) > 0);
   const pick = matched.sort((a,b) => countMatch(b)-countMatch(a) || b.publishedAt.localeCompare(a.publishedAt))[0];
   const box = document.getElementById('todayPick');
   box.hidden = !pick;
@@ -288,20 +317,20 @@ document.getElementById('mobileMenu').onclick = () => {
   document.getElementById('mobileMenu').setAttribute('aria-expanded', open);
 };
 document.getElementById('searchInput').onkeydown = e => { if (e.key === 'Enter') document.getElementById('searchBtn').click(); };
-async function refreshNews() {
-  [newsList, tagList, myTags, scraps] = await Promise.all([requestApi('/api/news'), requestApi('/api/tags'), requestApi('/api/me/tags'), requestApi('/api/me/scraps')]);
-  newsList = newsList.filter(a => !a.isDemo);
-  drawAll();
+async function refreshNews(initial = false) {
+  [tagList, myTags, scraps] = await Promise.all([requestApi('/api/tags'), requestApi('/api/me/tags'), requestApi('/api/me/scraps')]);
+  newsList = null;
+  if (initial && myTags.length) changeMenu(true);
+  else drawAll();
   loadCommute();   // 새 기사가 들어오면 출퇴근 핫이슈도 다시 고름
 }
 async function init() {
   try {
     const me = await setupUser();
     setupExtras(me);
-    await refreshNews();
-    // 처음 들어오면 맞춤 추천 게시판으로 보여줌. 관심 태그가 없으면 추천할 게 없으니 전체 뉴스 + 태그 선택 펼침
-    if (myTags.length > 0) changeMenu(true);
-    else openTagPicker(true);
+    setupProfile(me);
+    await refreshNews(true);
+    if (!myTags.length) openTagPicker(true);
   } catch (err) { showError(err); }
 }
 init();

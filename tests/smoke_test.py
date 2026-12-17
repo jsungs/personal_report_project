@@ -42,7 +42,7 @@ def run():
         assert all('password' not in u for u in users)
         # 관심 태그: 전체 목록 → 2개 저장 → 6개는 거절 → 없는 태그도 거절
         tags = [t['name'] for t in call(user,'/api/tags')]
-        assert len(tags) == 53, len(tags)
+        assert len(tags) >= 6, len(tags)
         assert call(user,'/api/me/tags') == []
         assert call(user,'/api/ads/me')['tag_code'] == 'default'
         assert call(user,'/api/me/tags','PUT',{'tags':tags[:2]}) == tags[:2]

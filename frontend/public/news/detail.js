@@ -143,7 +143,7 @@ async function init() {
     [newsList, scraps] = await Promise.all([requestApi('/api/news'), requestApi('/api/me/scraps')]);
     newsList = newsList.filter(a => !a.isDemo);
     currentIndex = newsList.findIndex(a => a.id === articleId);
-    if (currentIndex < 0) { drawDetail(); return; }
+    if (currentIndex < 0) currentIndex = newsList.length;
     article = await requestApi('/api/news/' + articleId);
     drawDetail(); drawPrevNext(); drawRelatedNews();
   } catch (err) { showError(err); }

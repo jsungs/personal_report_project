@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 from pydantic import BaseModel
 
-from db import query_all, query_one, execute
+from db import transaction, query_all, query_one, execute
 from pymysql.err import IntegrityError
 from auth import hash_password, check_password
 from news import prepare_db, register_news
@@ -233,7 +233,7 @@ def my_ad(request: Request):
     user = get_login_user(request)
     tag = query_one(
         "SELECT nt.code, nt.name FROM user_tags ut JOIN news_tags nt ON nt.id = ut.tag_id "
-        "WHERE ut.user_id = %s AND nt.is_active = 1 ORDER BY ut.created_at, nt.sort_order LIMIT 1",
+        "WHERE ut.user_id = %s AND nt.is_active = 1 ORDER BY ut.selection_order, ut.created_at, nt.sort_order LIMIT 1",
         (user["id"],),
     )
     if not tag:  # 관심 태그를 아직 안 골랐으면 기본 광고
@@ -297,3 +297,47 @@ def admin_delete_user(user_id: int, request: Request):
         raise HTTPException(400, "지금 로그인한 계정은 삭제할 수 없습니다.")
     execute("DELETE FROM users WHERE id = %s", (user_id,))
     return {"ok": True}
+
+
+class ProfileEdit(BaseModel):
+    username: str
+    current_password: str
+    new_password: str = ''
+
+
+class Withdrawal(BaseModel):
+    current_password: str
+
+
+def verify_owner(cur, user_id, password):
+    cur.execute('SELECT * FROM users WHERE id=%s FOR UPDATE', (user_id,))
+    user = cur.fetchone()
+    if not user or len(password)>128 or not check_password(password, user['password']):
+        raise HTTPException(403, '현재 비밀번호를 확인하세요.')
+    return user
+
+
+@app.put('/api/me')
+def edit_profile(data: ProfileEdit, request: Request):
+    uid = get_login_user(request)['id']
+    name = validate_account(data.username, data.new_password, require_password=False)
+    try:
+        with transaction() as cur:
+            user = verify_owner(cur, uid, data.current_password)
+            password = hash_password(data.new_password) if data.new_password else user['password']
+            cur.execute('UPDATE users SET username=%s,password=%s WHERE id=%s', (name,password,uid))
+    except IntegrityError:
+        raise HTTPException(409, '이미 있는 아이디입니다.')
+    return user_info(dict(user, username=name))
+
+
+@app.delete('/api/me')
+def withdraw(data: Withdrawal, request: Request):
+    uid = get_login_user(request)['id']
+    with transaction() as cur:
+        user = verify_owner(cur, uid, data.current_password)
+        if user['is_admin']:
+            raise HTTPException(403, '관리자 계정은 직접 탈퇴할 수 없습니다.')
+        cur.execute('DELETE FROM users WHERE id=%s', (uid,))
+    request.session.clear()
+    return {'ok': True}

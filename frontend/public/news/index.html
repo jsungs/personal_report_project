@@ -19,6 +19,7 @@
         <!-- 1번 담당자(로그인/관리자) 페이지 연결 자리 -->
         <a href="#" id="menuScraps" class="menu-link">북마크</a>
         <span id="userName"></span>
+        <a class="menu-link" id="myPage" href="#profile">마이페이지</a>
         <a href="/" id="menuLogin" class="menu-link">로그아웃</a>
         <a href="/?page=admin" id="menuAdmin" class="menu-link" hidden>관리자</a>
       </nav>
@@ -68,7 +69,33 @@
         <p id="fortuneMessage" class="sub-text" role="status"></p>
       </section>
     </aside>
-    <div class="main-feed">
+    <section id="profile" aria-labelledby="profileTitle" hidden>
+      <div class="extra-head">
+        <h1 id="profileTitle" tabindex="-1">마이페이지</h1>
+        <button class="btn-gray" type="button" id="closeProfile">뉴스로 돌아가기</button>
+      </div>
+      <div class="box profile-summary">
+        <h2 id="profileName"></h2>
+        <p id="profileDetails"></p>
+        <div class="extra-head">
+          <h3>내 관심 태그 <span id="profileCount"></span></h3>
+          <span class="sub-text">관심 태그는 뉴스 화면에서 변경할 수 있어요.</span>
+        </div>
+        <div class="keyword-box" id="profileInterests"></div>
+      </div>
+      <form class="box" id="profileForm">
+        <h2>회원정보 수정</h2>
+      <label>아이디<input name="username" autocomplete="username" required maxlength="50"></label>
+      <label>현재 비밀번호<input type="password" name="current_password" autocomplete="current-password" required maxlength="128"></label>
+      <label>새 비밀번호 (변경 시에만 입력)<input type="password" name="new_password" autocomplete="new-password" minlength="8" maxlength="128"></label>
+      <p role="status" id="profileStatus"></p>
+      <div>
+        <button class="btn-blue" type="submit">변경 저장</button>
+        <button class="btn-gray" type="button" id="withdraw">회원 탈퇴</button>
+      </div>
+    </form>
+    </section>
+    <div class="main-feed" id="newsFeed">
       <section id="crawlAd" class="box extra-ad" hidden><div id="crawlAdContent"></div><span class="ad-label">광고</span><h2>새 기사를 모으고 있어요</h2><p class="sub-text">수집 중에도 뉴스를 볼 수 있습니다.</p><button id="crawlSkip" class="btn-gray">기다리지 않고 기사 보기</button></section>
     <section id="todayPick" class="box" hidden></section>
     <!-- 출퇴근 핫이슈: 최근 기사 중 금방 읽을 수 있는 짧은 기사 5개 -->
@@ -109,6 +136,7 @@
     <p>© 2026 MyNews 팀프로젝트 | 메인화면 · 게시판 · 상세보기</p>
   </footer>
 
+  <script src="profile.js"></script>
   <script src="common.js"></script>
   <script src="weather.js"></script>
   <script src="extras.js"></script>

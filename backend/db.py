@@ -1,4 +1,5 @@
 # DB 연결과 쿼리 실행을 도와주는 함수 모음
+from contextlib import contextmanager
 import os
 import pymysql
 
@@ -45,5 +46,20 @@ def execute(sql, params=()):
         with conn.cursor() as cur:
             cur.execute(sql, params)
             return cur.lastrowid
+    finally:
+        conn.close()
+
+
+@contextmanager
+def transaction():
+    conn = get_conn()
+    try:
+        conn.begin()
+        with conn.cursor() as cur:
+            yield cur
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
