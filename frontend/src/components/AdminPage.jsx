@@ -1,3 +1,4 @@
+import TagManager from './TagManager.jsx'
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 
@@ -131,6 +132,7 @@ export default function AdminPage({ me }) {
       <div className="card" style={{padding: 16, marginBottom: 18}}>
         사용자 {stats.users ?? '-'}명 · 기사 {stats.articles ?? '-'}건 · 북마크 {stats.user_scraps ?? '-'}건 · 관심 태그 설정 {stats.tag_users ?? '-'}명 · 태그 없는 기사 {stats.untagged ?? '-'}건
       </div>
+      <TagManager />
       <h2>사용자 관리</h2>
       {message && <p className="message">{message}</p>}
 

@@ -38,6 +38,10 @@ function drawDetail() {
     '<button class="btn-gray" onclick="changeFont(-2)">가-</button><button class="btn-gray" onclick="changeFont(2)">가+</button><button class="btn-gray" onclick="copyLink()">링크 복사</button>' +
     '<button id="summaryButton" class="btn-gray" onclick="summarize()">AI 3줄 요약 보기</button>' +
     "</div>";
+  if (!signedIn) {
+    document.getElementById('scrapButton').textContent = '로그인 후 북마크';
+    if (!article.aiSummary) document.getElementById('summaryButton').textContent = '로그인 후 AI 요약';
+  }
   if (article.aiSummary) showSummary(article.aiSummary);
 }
 
@@ -109,6 +113,7 @@ async function copyLink() {
   catch { window.prompt('아래 링크를 복사하세요.', location.href); }
 }
 async function toggleScrap() {
+  if (!signedIn) return openAuth('login');
   if (saving) return;
   saving = true;
   try {
@@ -127,6 +132,7 @@ function showSummary(text) {
 async function summarize() {
   const button = document.getElementById('summaryButton');
   if (article.aiSummary) { showSummary(article.aiSummary); return; }
+  if (!signedIn) return openAuth('login');
   button.disabled = true;
   button.textContent = '요약하는 중…';
   try {
@@ -136,14 +142,22 @@ async function summarize() {
   } catch (err) { showError(err); button.textContent = 'AI 3줄 요약 다시 요청'; }
   finally { button.disabled = false; }
 }
+async function onAuthenticated(me, signup) {
+  if (signup) return location.replace('/news/index.html?welcome=1');
+  try {
+    await setupUser(me);
+    scraps = await requestApi('/api/me/scraps');
+    drawDetail();
+  } catch (err) { showError(err); }
+}
 async function init() {
   try {
     await setupUser();
     if (!Number.isInteger(articleId) || articleId < 1) { drawDetail(); return; }
-    [newsList, scraps] = await Promise.all([requestApi('/api/news'), requestApi('/api/me/scraps')]);
+    [newsList, scraps] = await Promise.all([requestApi('/api/news'), signedIn ? requestApi('/api/me/scraps') : []]);
     newsList = newsList.filter(a => !a.isDemo);
     currentIndex = newsList.findIndex(a => a.id === articleId);
-    if (currentIndex < 0) { drawDetail(); return; }
+    if (currentIndex < 0) currentIndex = newsList.length;
     article = await requestApi('/api/news/' + articleId);
     drawDetail(); drawPrevNext(); drawRelatedNews();
   } catch (err) { showError(err); }

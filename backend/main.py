@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 from pydantic import BaseModel
 
-from db import query_all, query_one, execute
+from db import transaction, query_all, query_one, execute
 from pymysql.err import IntegrityError
 from auth import hash_password, check_password
 from news import prepare_db, register_news
@@ -95,7 +95,7 @@ def startup():
 
 register_news(app, get_login_user, get_admin_user)
 register_horoscope(app, get_login_user)
-register_weather(app, get_login_user)
+register_weather(app)
 
 
 def validate_account(username, password, require_password=True):
@@ -126,8 +126,8 @@ def login(data: LoginData, request: Request):
         raise HTTPException(401, "아이디 또는 비밀번호가 맞지 않습니다.")
     request.session.clear()
     request.session["user_id"] = user["id"]
-    # 로그인하면 기사 수집 시작 (화면은 그동안 광고를 보여 줌). 이미 돌고 있으면 새로 시작하지 않음
-    if os.getenv("AUTO_CRAWL_ON_LOGIN", "1") == "1":
+    # 자동 수집을 켠 경우에만 로그인 시 기사 수집 시작
+    if os.getenv("AUTO_CRAWL_ON_LOGIN", "0") == "1":
         crawler.start_crawl()
     return user_info(user)
 
@@ -191,6 +191,11 @@ def stock_search(q: str, request: Request):
     return result
 
 
+@app.get("/api/stocks/featured")
+def featured_stocks():
+    return stocks.featured_quotes()
+
+
 @app.get("/api/my-stocks")
 def my_stocks(request: Request):
     """내 관심종목 + 현재가 (화면에서 새로고침할 때마다 다시 조회)"""
@@ -239,17 +244,26 @@ def delete_stock(code: str, request: Request):
 # ---------- 광고 ----------
 
 @app.get("/api/ads/me")
-def my_ad(request: Request):
-    """내 관심 태그 중 하나를 무작위로 골라 그 태그의 광고 (새로고침할 때마다 바뀜)
+def my_ad(request: Request, rotate: bool = False):
+    """기본은 첫 관심 태그, 뉴스 화면을 새로 열면 관심 태그 중 무작위 선택
     태그 전용 이미지 → ad_map.json의 카테고리 광고 → 글자 순서로 고름"""
     user = get_login_user(request)
     tags = query_all(
         "SELECT nt.code, nt.name FROM user_tags ut JOIN news_tags nt ON nt.id = ut.tag_id "
-        "WHERE ut.user_id = %s AND nt.is_active = 1",
+        "WHERE ut.user_id = %s AND nt.is_active = 1 ORDER BY ut.selection_order, ut.created_at, nt.sort_order",
         (user["id"],),
     )
-    # 관심 태그를 아직 안 골랐으면 기본 광고
-    tag = random.choice(tags) if tags else {"code": "default", "name": "맞춤 뉴스"}
+    if not tags:
+        return default_ad()
+    return ad_for_tag(random.choice(tags) if rotate else tags[0])
+
+
+@app.get("/api/ads/default")
+def default_ad():
+    return ad_for_tag({"code": "default", "name": "맞춤 뉴스"})
+
+
+def ad_for_tag(tag):
 
     # 1) 태그 전용 이미지(예: judiciary.png)가 있으면 그것부터
     # 2) 없으면 ad_map.json에서 이 태그에 정해 둔 카테고리 광고(예: politics/politics_01.png)
@@ -316,3 +330,47 @@ def admin_delete_user(user_id: int, request: Request):
         raise HTTPException(400, "지금 로그인한 계정은 삭제할 수 없습니다.")
     execute("DELETE FROM users WHERE id = %s", (user_id,))
     return {"ok": True}
+
+
+class ProfileEdit(BaseModel):
+    username: str
+    current_password: str
+    new_password: str = ''
+
+
+class Withdrawal(BaseModel):
+    current_password: str
+
+
+def verify_owner(cur, user_id, password):
+    cur.execute('SELECT * FROM users WHERE id=%s FOR UPDATE', (user_id,))
+    user = cur.fetchone()
+    if not user or len(password)>128 or not check_password(password, user['password']):
+        raise HTTPException(403, '현재 비밀번호를 확인하세요.')
+    return user
+
+
+@app.put('/api/me')
+def edit_profile(data: ProfileEdit, request: Request):
+    uid = get_login_user(request)['id']
+    name = validate_account(data.username, data.new_password, require_password=False)
+    try:
+        with transaction() as cur:
+            user = verify_owner(cur, uid, data.current_password)
+            password = hash_password(data.new_password) if data.new_password else user['password']
+            cur.execute('UPDATE users SET username=%s,password=%s WHERE id=%s', (name,password,uid))
+    except IntegrityError:
+        raise HTTPException(409, '이미 있는 아이디입니다.')
+    return user_info(dict(user, username=name))
+
+
+@app.delete('/api/me')
+def withdraw(data: Withdrawal, request: Request):
+    uid = get_login_user(request)['id']
+    with transaction() as cur:
+        user = verify_owner(cur, uid, data.current_password)
+        if user['is_admin']:
+            raise HTTPException(403, '관리자 계정은 직접 탈퇴할 수 없습니다.')
+        cur.execute('DELETE FROM users WHERE id=%s', (uid,))
+    request.session.clear()
+    return {'ok': True}

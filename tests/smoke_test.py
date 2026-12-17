@@ -28,7 +28,14 @@ def run():
     admin, user = client(), client()
     name = 'test_' + str(time.time_ns())
     uid = None
-    call(user,'/api/news',status=401)
+    public = call(user, '/api/news')
+    assert all(not row['isDemo'] for row in public)
+    hot = call(user, '/api/commute-news')
+    assert isinstance(hot, list) and len(hot) <= 4
+    if public:
+        assert call(user, '/api/news/'+str(public[0]['id']))['id'] == public[0]['id']
+    for path in ('/api/news/recommended', '/api/me/scraps', '/api/me/tags'):
+        call(user, path, status=401)
     call(user,'/api/admin/users',status=401)
     call(admin,'/api/login','POST',{'username':'admin','password':os.getenv('TEST_ADMIN_PASSWORD','admin1234')})
     try:
@@ -42,13 +49,14 @@ def run():
         assert all('password' not in u for u in users)
         # 관심 태그: 전체 목록 → 2개 저장 → 6개는 거절 → 없는 태그도 거절
         tags = [t['name'] for t in call(user,'/api/tags')]
-        assert len(tags) == 53, len(tags)
+        assert len(tags) >= 6, len(tags)
         assert call(user,'/api/me/tags') == []
         assert call(user,'/api/ads/me')['tag_code'] == 'default'
         assert call(user,'/api/me/tags','PUT',{'tags':tags[:2]}) == tags[:2]
         call(user,'/api/me/tags','PUT',{'tags':tags[:6]},400)
         call(user,'/api/me/tags','PUT',{'tags':['없는태그']},400)
-        assert call(user,'/api/ads/me')['tag_name'] in tags[:2]   # 관심 태그 중 하나를 무작위로 고름
+        assert call(user,'/api/ads/me')['tag_name'] == tags[0]
+        assert call(user,'/api/ads/me?rotate=true')['tag_name'] in tags[:2]   # 관심 태그 중 하나를 무작위로 고름
         articles = call(user,'/api/news')
         assert all(not a['isDemo'] for a in articles)
         assert all(isinstance(a['tags'], list) and 'keywords' not in a for a in articles)

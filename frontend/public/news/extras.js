@@ -13,29 +13,38 @@ function stockMessage(message) { el('stockMessage').textContent = message; }
 
 async function loadStocks() {
   if (stockBusy) return;
+  const owner = currentUser;
   stockBusy = true;
   el('stockRefresh').disabled = true;
-  stockMessage('관심 종목과 시세를 불러오는 중…');
+  stockMessage('시세를 불러오는 중…');
   try {
-    const rows = await requestApi('/api/my-stocks');
+    const rows = await requestApi(owner ? '/api/my-stocks' : '/api/stocks/featured');
+    if (owner !== currentUser) return;
     stockCount = rows.length;
-    el('stockCount').textContent = stockCount + '/5';
+    el('stockCount').textContent = owner ? stockCount + '/5' : '';
     el('stockList').innerHTML = '';
     for (const s of rows) {
       const li = document.createElement('li');
       const price = s.price;
       li.innerHTML = `<div><strong>${cleanText(s.stock_name)}</strong><small>${cleanText(s.stock_code)}</small></div><div class="stock-quote">${price ? `<strong>${Number(price.price).toLocaleString()}원</strong><small class="${price.change > 0 ? 'stock-up' : price.change < 0 ? 'stock-down' : ''}">${price.change > 0 ? '▲ ' : price.change < 0 ? '▼ ' : ''}${Math.abs(price.rate)}%</small>` : '<small>시세 없음</small>'}</div>`;
+      el('stockList').appendChild(li);
+      if (!owner) continue;
       const remove = document.createElement('button');
       remove.className = 'btn-gray'; remove.textContent = '×'; remove.setAttribute('aria-label', s.stock_name + ' 삭제');
       remove.onclick = () => removeStock(s.stock_code, remove);
-      li.appendChild(remove); el('stockList').appendChild(li);
+      li.appendChild(remove);
     }
+    if (!owner) { stockMessage(''); return; }
     if (!rows.length) el('stockList').innerHTML = '<li class="sub-text">등록한 종목이 없습니다.</li>';
     el('stockSearch').hidden = stockCount >= 5;
     if (stockCount >= 5) el('stockResults').hidden = true;
     stockMessage(stockCount >= 5 ? '관심 종목은 최대 5개입니다.' : '');
   } catch (err) { stockMessage(err.message); }
-  finally { stockBusy = false; el('stockRefresh').disabled = false; }
+  finally {
+    stockBusy = false;
+    el('stockRefresh').disabled = false;
+    if (owner !== currentUser) loadStocks();
+  }
 }
 async function searchStocks(e) {
   e.preventDefault();
@@ -73,9 +82,12 @@ async function removeStock(code, button) {
   catch (err) { stockMessage(err.message); }
   finally { button.disabled = false; }
 }
-async function loadAd() {
+async function loadAd(rotate = false) {
   try {
-    const ad = await requestApi('/api/ads/me');
+    const owner = currentUser;
+    const path = rotate ? '/api/ads/me?rotate=true' : '/api/ads/me';
+    const ad = await requestApi(owner ? path : '/api/ads/default');
+    if (owner !== currentUser) return;
     for (const id of ['sideAdContent', 'crawlAdContent']) {
       const box = el(id); box.replaceChildren();
       // 서버가 제공하는 동일 출처 광고 파일만 이미지로 사용합니다.
@@ -167,11 +179,17 @@ async function setupFortune() {
 
 function setupExtras(me) {
   currentUser = me;
+  el('stockTitle').textContent = me ? '관심 종목' : '주요 종목';
+  el('stockCount').textContent = '';
+  el('stockList').replaceChildren();
   el('stockRefresh').onclick = loadStocks;
   el('stockSearch').onsubmit = searchStocks;
   el('stockAdd').onclick = addStock;
   el('crawlSkip').onclick = () => { crawlSkipped = true; el('crawlAd').hidden = true; };
-  loadStocks(); loadAd(); loadWeather(); setupFortune();
+  loadStocks(); loadAd(true);
+  if (!el('weatherNow').hasChildNodes()) loadWeather();
+  if (!me) return;
+  setupFortune();
   checkCrawl();
   const timer = setInterval(checkCrawl, 5000);
   window.addEventListener('pagehide', () => clearInterval(timer), {once: true});

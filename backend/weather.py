@@ -7,7 +7,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 import requests
-from fastapi import HTTPException, Request
+from fastapi import HTTPException
 
 WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
 CITY = {"name": "서울", "latitude": 37.5665, "longitude": 126.978}
@@ -91,10 +91,9 @@ def build_weather(raw):
     return {"city": CITY["name"], "now": hours[0] if hours else None, "next": hours[1:], "tomorrow": tomorrow}
 
 
-def register_weather(app, get_login_user):
+def register_weather(app):
     @app.get("/api/weather")
-    def weather(request: Request):
-        get_login_user(request)
+    def weather():
         try:
             return build_weather(fetch_raw())
         except Exception as e:

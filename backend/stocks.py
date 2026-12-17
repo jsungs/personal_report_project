@@ -1,5 +1,7 @@
 # 종목 검색 (stocks.csv)과 현재가 조회 (네이버 금융 API)
 from pathlib import Path
+from threading import Lock
+from time import monotonic
 
 import requests
 import pandas as pd
@@ -64,3 +66,22 @@ def get_price(code):
     except Exception as e:
         print("시세 조회 실패:", code, e)
         return None
+
+
+# 공개 시세는 회원의 관심 종목과 분리하고 1분간 공유한다.
+FEATURED = (("005930", "삼성전자"), ("000660", "SK하이닉스"), ("005380", "현대차"))
+_quote_lock = Lock()
+_quote_cache = []
+_quote_expiry = 0
+
+
+def featured_quotes():
+    global _quote_cache, _quote_expiry
+    with _quote_lock:
+        if monotonic() >= _quote_expiry:
+            _quote_cache = [
+                {"stock_code": code, "stock_name": name, "price": get_price(code)}
+                for code, name in FEATURED
+            ]
+            _quote_expiry = monotonic() + 60
+        return _quote_cache

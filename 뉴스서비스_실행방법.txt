@@ -31,7 +31,7 @@ DB_ROOT_PASSWORD, DB_PASSWORD, SESSION_SECRET은 기존 값을 유지한다.
 if (!(Test-Path .env)) {
     Copy-Item .env.example .env
     $secret = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
-    (Get-Content .env) -replace '^SESSION_SECRET=.*', "SESSION_SECRET=$secret" | Set-Content -Encoding utf8 .env
+    (Get-Content .env) -replace '^SESSION_SECRET=.*', "SESSION_SECRET=$secret" -replace '^DB_ROOT_PASSWORD=$', "DB_ROOT_PASSWORD=$([guid]::NewGuid().ToString('N'))" -replace '^DB_PASSWORD=$', "DB_PASSWORD=$([guid]::NewGuid().ToString('N'))" | Set-Content -Encoding utf8 .env
 }
 
 신규 설치의 경우 위 DB_EXTERNAL_PORT 등의 설정도 확인하여 추가한다.

@@ -18,7 +18,7 @@ Docker Desktop을 켜고 압축을 풀어 `docker-compose.yml`이 있는 폴더�
 if (!(Test-Path .env)) {
     Copy-Item .env.example .env
     $secret = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
-    (Get-Content .env) -replace '^SESSION_SECRET=.*', "SESSION_SECRET=$secret" | Set-Content .env
+    (Get-Content .env) -replace '^SESSION_SECRET=.*', "SESSION_SECRET=$secret" -replace '^DB_ROOT_PASSWORD=$', "DB_ROOT_PASSWORD=$([guid]::NewGuid().ToString('N'))" -replace '^DB_PASSWORD=$', "DB_PASSWORD=$([guid]::NewGuid().ToString('N'))" | Set-Content -Encoding utf8 .env
 }
 docker compose up -d --build
 ```

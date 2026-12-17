@@ -39,6 +39,7 @@ CREATE TABLE articles (
 
 -- 기사 공통 태그 (53개). 내용은 backend/tags_data.py에서 서버 시작 때 자동으로 채움
 CREATE TABLE news_tags (
+    customized TINYINT(1) NOT NULL DEFAULT 0,
     id           INT AUTO_INCREMENT PRIMARY KEY,
     code         VARCHAR(40)  NOT NULL UNIQUE,      -- 영어 코드 (광고 파일 이름에도 사용)
     name         VARCHAR(50)  NOT NULL,             -- 화면에 보이는 이름
@@ -62,6 +63,7 @@ CREATE TABLE article_tags (
 
 -- 사용자가 고른 관심 태그 (최대 5개)
 CREATE TABLE user_tags (
+    selection_order INT NOT NULL DEFAULT 0,
     user_id     INT NOT NULL,
     tag_id      INT NOT NULL,
     created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
