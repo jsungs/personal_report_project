@@ -1,6 +1,8 @@
 # FastAPI 서버
 # 실행: uvicorn main:app --host 0.0.0.0 --port 8000
+import json
 import os
+import random
 from pathlib import Path
 
 from fastapi import FastAPI, Request, HTTPException
@@ -29,6 +31,15 @@ ADS_DIR.mkdir(exist_ok=True)
 app.mount("/api/ad-files", StaticFiles(directory=ADS_DIR), name="ad-files")
 
 AD_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp"]
+AD_MAP_FILE = ADS_DIR / "ad_map.json"   # 태그코드 → 광고 파일 (예: "election": "politics/politics_02.png")
+
+
+def ad_map():
+    """광고 매칭표. 요청마다 다시 읽어서 파일을 고치면 서버 재시작 없이 바로 반영됨"""
+    try:
+        return json.loads(AD_MAP_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
 MAX_STOCKS = 5
 # ---------- 요청 데이터 모양 ----------
 
@@ -228,22 +239,30 @@ def delete_stock(code: str, request: Request):
 # ---------- 광고 ----------
 
 @app.get("/api/ads/me")
-def my_ad(request: Request):
-    """내 첫 번째 관심 태그 광고. ads 폴더에 '태그코드.png' 같은 이미지가 있으면 이미지, 없으면 글자"""
+def my_ad(request: Request, rotate: bool = False):
+    """기본은 첫 관심 태그, 뉴스 화면을 새로 열면 관심 태그 중 무작위 선택
+    태그 전용 이미지 → ad_map.json의 카테고리 광고 → 글자 순서로 고름"""
     user = get_login_user(request)
-    tag = query_one(
+    tags = query_all(
         "SELECT nt.code, nt.name FROM user_tags ut JOIN news_tags nt ON nt.id = ut.tag_id "
-        "WHERE ut.user_id = %s AND nt.is_active = 1 ORDER BY ut.selection_order, ut.created_at, nt.sort_order LIMIT 1",
+        "WHERE ut.user_id = %s AND nt.is_active = 1 ORDER BY ut.selection_order, ut.created_at, nt.sort_order",
         (user["id"],),
     )
-    if not tag:  # 관심 태그를 아직 안 골랐으면 기본 광고
-        tag = {"code": "default", "name": "맞춤 뉴스"}
+    # 관심 태그를 아직 안 골랐으면 기본 광고
+    tag = (random.choice(tags) if rotate else tags[0]) if tags else {"code": "default", "name": "맞춤 뉴스"}
+
+    # 1) 태그 전용 이미지(예: judiciary.png)가 있으면 그것부터
+    # 2) 없으면 ad_map.json에서 이 태그에 정해 둔 카테고리 광고(예: politics/politics_01.png)
+    candidates = [f"{tag['code']}.{ext}" for ext in AD_EXTENSIONS]
+    mapped = ad_map().get(tag["code"])
+    if mapped:
+        candidates.append(mapped)
 
     image_url = None
-    for ext in AD_EXTENSIONS:
-        file = ADS_DIR / f"{tag['code']}.{ext}"
-        if file.exists():
-            image_url = f"/api/ad-files/{file.name}?v={int(file.stat().st_mtime)}"
+    for name in candidates:
+        file = ADS_DIR / name
+        if file.is_file() and file.resolve().is_relative_to(ADS_DIR.resolve()):
+            image_url = f"/api/ad-files/{name}?v={int(file.stat().st_mtime)}"
             break
 
     return {"tag_code": tag["code"], "tag_name": tag["name"], "image_url": image_url,

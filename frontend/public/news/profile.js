@@ -57,6 +57,7 @@ function setupProfile(me) {
         remove ? {current_password: data.current_password} : data);
       if (remove) return location.replace('/');
       me.username = result.username;
+      drawProfile();
       document.getElementById('userName').textContent = me.username + '님';
       document.getElementById('profileName').textContent = me.username + '님';
       form.reset();

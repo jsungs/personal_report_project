@@ -1,25 +1,31 @@
 // =======================================================
-// 메인화면 / 게시판 / 관심 태그 추천(최대 5개 -> 10개) / 검색(10개)
-// 기사 태그는 추천 계산에만 쓰고 화면에는 보여주지 않습니다.
+// 메인화면 (인스타 프로필 모양) / 피드 / 관심 태그(최대 5개) / 검색(10개)
+// 기사 태그는 추천 계산에만 쓰고 화면에는 보여주지 않습니다. (관리자만 표시)
 // =======================================================
 
-let newsList = null;
+let newsList = [];
 let requestVersion = 0;
 let tagList = [];        // 고를 수 있는 전체 태그 (서버의 news_tags)
 let myTags = [];         // 내가 고른 관심 태그 이름 (최대 5개)
 let scraps = [];
-let onlyScraps = false;
+let feedMode = "all";
 let tableMode = false;
 let saving = false;
 
-let showOnlyRecommended = false;      // '맞춤 추천 (10개)' 메뉴 여부
 let currentCategory = "전체";
 let searchWord = "";
 let currentPage = 1;
 
 const MAX_TAGS = 5;                   // 최대 선택 가능 태그 수
-const RECOMMEND_LIMIT = 10;           // 추천·검색 시 보여줄 최대 기사 수
-const PAGE_SIZE = 10;                // 한 페이지당 기사 수
+const SEARCH_LIMIT = 10;              // 검색 시 보여줄 최대 기사 수
+const PAGE_SIZE = 12;                 // 한 페이지당 기사 수 (피드 4칸 × 3줄)
+
+// 카테고리별 색 (category-colors.md 기준, 값은 style.css의 CSS 변수)
+const CATEGORY_COLORS = {
+  "정치": "var(--category-politics)", "경제": "var(--category-economy)",
+  "사회": "var(--category-society)", "문화": "var(--category-culture)",
+};
+function catColor(category) { return CATEGORY_COLORS[category] || "#64748b"; }
 
 // 기사 제목·요약에 검색어가 있는지 확인
 function hasWord(article, word) {
@@ -55,10 +61,7 @@ function getFilteredNews(rows) {
     return b.publishedAt.localeCompare(a.publishedAt) || b.id - a.id;
   });
 
-  // 맞춤 추천 메뉴이거나 키워드 검색 중이면 최대 10개까지만 추천
-  if (searchWord !== "") {
-    return result.slice(0, RECOMMEND_LIMIT);
-  }
+  if (searchWord !== "") return result.slice(0, SEARCH_LIMIT);
   return result;
 }
 
@@ -96,13 +99,47 @@ function openTagPicker(open) {
   document.getElementById("tagToggle").setAttribute("aria-expanded", open);
 }
 
-// 2. 뉴스 게시판 목록 그리기
+// 2. 프로필 (기사·북마크·관심 태그 수, 오늘의 맞춤 기사 수, 내 태그)
+function todayText() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+
+// 맞춤 픽: 관심 태그가 가장 많이 겹치는 기사, 같으면 최신 기사
+function getPick() {
+  const matched = newsList.filter(a => countMatch(a) > 0);
+  matched.sort((a, b) => countMatch(b) - countMatch(a) || b.publishedAt.localeCompare(a.publishedAt));
+  return matched[0];
+}
+
+function drawProfile() {
+  const name = currentUser ? currentUser.username : "";
+  document.getElementById("feedName").textContent = name;
+  document.getElementById("profileAvatar").textContent = (Array.from(name)[0] || "?").toUpperCase();
+  document.getElementById("statArticles").textContent = newsList.length;
+  document.getElementById("statScraps").textContent = scraps.length;
+  document.getElementById("statTags").textContent = myTags.length;
+
+  const today = todayText();
+  const todayMatched = newsList.filter(a => countMatch(a) > 0 && a.publishedAt.startsWith(today)).length;
+  document.getElementById("profileBio").textContent = "태그 맞춤 뉴스 · 오늘의 맞춤 기사 " + todayMatched + "건";
+  document.getElementById("profileTags").textContent = myTags.map(t => "#" + t).join(" ");
+}
+
+// 3. 뉴스 피드 그리기 (카테고리 색 타일) / 게시판형
+const BOOKMARK_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>';
+
+function feedBookmark(id) {
+  const saved = scraps.includes(id);
+  return `<button type="button" class="feed-mark ${saved ? 'saved' : ''}" aria-pressed="${saved}" aria-label="${saved ? '북마크 취소' : '북마크'}" onclick="toggleScrap(${id})">${BOOKMARK_ICON}</button>`;
+}
+
 function drawNewsList(list) {
   let board = document.getElementById("newsList");
+  board.className = tableMode ? "news-list" : "news-list feed-grid";
   if (list.length === 0) {
-    let text = showOnlyRecommended && myTags.length === 0
-      ? "왼쪽 '관심 태그'에서 태그를 고르면 맞춤 기사를 추천해 드려요."
-      : "표시할 뉴스가 없습니다. 실제 기사가 수집되면 표시됩니다.";
+    let text = feedMode === "scraps" ? "북마크한 기사가 없습니다." : "표시할 뉴스가 없습니다. 실제 기사가 수집되면 표시됩니다.";
+    board.className = "news-list";
     board.innerHTML = '<div class="empty-box">' + text + '</div>';
     return;
   }
@@ -122,21 +159,21 @@ function drawNewsList(list) {
 
   for (let i = start; i < end; i++) {
     let a = list[i];
+    const star = countMatch(a) > 0 ? '<span class="feed-star" title="맞춤 추천" aria-label="맞춤 추천">★</span>' : '';
     html += `
-      <article class="news-card">
-        <div class="card-top">
-          <div><span class="badge-cat">${cleanText(a.category)}</span>${tagBadges(a.tags)}</div>
-          <span>${cleanText(a.source)} · ${cleanText(a.publishedAt)}</span>
-        </div>
-        <a href="detail.html?id=${a.id}" class="news-title">${cleanText(a.title)}</a>
-        <p class="news-summary">${cleanText(a.summary)}</p>
-        <div class="card-top"><span>조회 ${a.views}</span>${scrapButton(a.id)}</div>
+      <article class="feed-tile" style="--cat:${catColor(a.category)}">
+        <a href="detail.html?id=${a.id}" class="feed-link">
+          <span class="feed-title">${cleanText(a.title)}</span>
+          <span class="feed-meta">${cleanText(a.category)} · 조회 ${a.views}</span>
+          ${isAdmin && a.tags.length ? '<span class="feed-tags">' + tagBadges(a.tags) + '</span>' : ''}
+        </a>
+        <div class="feed-icons">${star}${feedBookmark(a.id)}</div>
       </article>`;
   }
   board.innerHTML = html;
 }
 
-// 3. 페이지 버튼 그리기
+// 4. 페이지 버튼 그리기
 function drawPagination(totalCount) {
   let pageBox = document.getElementById("pageBox");
   let totalPages = Math.ceil(totalCount / PAGE_SIZE);
@@ -154,30 +191,24 @@ function drawPagination(totalCount) {
 async function drawAll() {
   const version = ++requestVersion;
   drawTags();
+  drawProfile();
   let filtered;
   try {
-    if (showOnlyRecommended) {
+    if (feedMode === "recommended") {
       const query = new URLSearchParams({
         sort: document.getElementById('sortMode').value,
         category: currentCategory === '전체' ? '' : currentCategory,
         q: searchWord
       });
       filtered = await requestApi('/api/news/recommended?' + query);
-    } else if (onlyScraps) {
+    } else if (feedMode === "scraps") {
       filtered = getFilteredNews(await requestApi('/api/me/scraps/articles'));
     } else {
-      if (!newsList) {
-        const rows = await requestApi('/api/news');
-        if (version !== requestVersion) return;
-        newsList = rows;
-      }
       filtered = getFilteredNews(newsList);
     }
     if (version !== requestVersion) return;
-    drawStats(filtered);
   } catch (err) {
     if (version === requestVersion) {
-      drawStats([]);
       drawNewsList([]);
       drawPagination(0);
       showError(err);
@@ -190,7 +221,7 @@ async function drawAll() {
   drawPagination(filtered.length);
 }
 
-// 4. 클릭 동작들
+// 5. 클릭 동작들
 async function saveTags(next) {
   if (saving) return;
   saving = true;
@@ -199,7 +230,7 @@ async function saveTags(next) {
     document.getElementById("tagMessage").textContent = "";
     currentPage = 1;
     drawAll();
-    loadAd();   // 광고는 첫 번째 관심 태그 기준
+    loadAd();
   } catch (err) { showError(err); }
   finally { saving = false; }
 }
@@ -221,20 +252,25 @@ async function toggleScrap(id) {
   } catch (err) { showError(err); }
   finally { saving = false; }
 }
-function drawStats(rows) {
-  const matched = rows.filter(a => countMatch(a) > 0);
-  const pick = matched.sort((a,b) => countMatch(b)-countMatch(a) || b.publishedAt.localeCompare(a.publishedAt))[0];
-  const box = document.getElementById('todayPick');
-  box.hidden = !pick;
-  if (pick) box.innerHTML = `<h2>오늘의 맞춤 픽</h2><a class="news-title" href="detail.html?id=${pick.id}">${cleanText(pick.title)}</a><p>${cleanText(pick.summary)}</p>`;
+
+// 프로필 버튼: 관심 태그 설정 / 맞춤 추천(맞춤 픽 상세로) / 북마크
+function openTagSetting() {
+  openTagPicker(true);
+  document.getElementById("tagPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function goPick() {
+  const pick = getPick();
+  if (pick) { location.href = "detail.html?id=" + pick.id; return; }
+  document.getElementById("profileMessage").textContent = "관심 태그를 고르면 맞춤 기사를 추천해 드려요.";
+  openTagSetting();
 }
 
 // 출퇴근 핫이슈: 최근 기사 중 금방 읽을 수 있는 짧은 기사 5개 (글자 수는 보여주지 않음)
 function commuteText() {
   const hour = new Date().getHours();
-  if (hour >= 6 && hour < 9) return ['출근길 핫이슈', '출근 시간이에요. 이동하면서 금방 읽을 수 있는 기사 5개'];
-  if (hour >= 18 && hour < 21) return ['퇴근길 핫이슈', '퇴근 시간이에요. 이동하면서 금방 읽을 수 있는 기사 5개'];
-  return ['출퇴근 핫이슈', '출퇴근 시간(6~9시, 18~21시)에 읽기 좋은 짧은 기사 5개'];
+  if (hour >= 6 && hour < 9) return ['출근길 핫이슈', '이동하면서 금방 읽는 기사'];
+  if (hour >= 18 && hour < 21) return ['퇴근길 핫이슈', '이동하면서 금방 읽는 기사'];
+  return ['출퇴근 핫이슈', '짧게 읽기 좋은 기사'];
 }
 async function loadCommute() {
   const box = document.getElementById('commuteBox');
@@ -245,23 +281,24 @@ async function loadCommute() {
     document.getElementById('commuteTitle').textContent = title;
     document.getElementById('commuteSub').textContent = sub;
     document.getElementById('commuteList').innerHTML = rows.map(a =>
-      `<li><a class="commute-item" href="detail.html?id=${a.id}"><span class="commute-name">${cleanText(a.title)}</span>` +
-      `<span class="commute-src">${cleanText(a.source)}</span></a></li>`).join('');
+      `<li class="suggest-card">` +
+      `<span class="suggest-ring"><span class="suggest-avatar" style="--cat:${catColor(a.category)}">${cleanText(Array.from(a.source || '?')[0])}</span></span>` +
+      `<p class="suggest-title">${cleanText(a.title)}</p>` +
+      `<p class="suggest-src">${cleanText(a.source)}</p>` +
+      `<a class="suggest-btn" href="detail.html?id=${a.id}">보기</a></li>`).join('');
   } catch (err) { box.hidden = true; }
-}
-function toggleCommute() {
-  const list = document.getElementById('commuteList');
-  list.hidden = !list.hidden;
-  document.getElementById('commuteToggle').textContent = list.hidden ? '펼치기' : '접기';
-  document.getElementById('commuteToggle').setAttribute('aria-expanded', !list.hidden);
 }
 
 function changeCategory(category, clickedBtn) {
   currentCategory = category;
   currentPage = 1;
-  let btns = document.querySelectorAll(".cat-btn");
-  for (let i = 0; i < btns.length; i++) btns[i].classList.remove("active");
+  let btns = document.querySelectorAll(".story-btn");
+  for (let i = 0; i < btns.length; i++) {
+    btns[i].classList.remove("active");
+    btns[i].setAttribute("aria-pressed", "false");
+  }
   clickedBtn.classList.add("active");
+  clickedBtn.setAttribute("aria-pressed", "true");
   drawAll();
 }
 
@@ -271,14 +308,15 @@ function movePage(page) {
   window.scrollTo(0, 0);
 }
 
-function changeMenu(onlyRecommend, e) {
-  if (e) e.preventDefault();
-  showOnlyRecommended = onlyRecommend;
-  onlyScraps = false;
-  document.getElementById("menuScraps").classList.remove("active");
+function setFeed(mode) {
+  feedMode = mode;
   currentPage = 1;
-  document.getElementById("menuAll").classList.toggle("active", !onlyRecommend);
-  document.getElementById("menuRecommend").classList.toggle("active", onlyRecommend);
+  document.getElementById("menuAll").classList.toggle("active", mode === "all");
+  document.getElementById("menuRecommend").classList.toggle("active", mode === "recommended");
+  const on = mode === "scraps";
+  document.getElementById("menuScraps").classList.toggle("active", on);
+  document.getElementById("profileScrapBtn").classList.toggle("active", on);
+  document.getElementById("profileScrapBtn").setAttribute("aria-pressed", on);
   drawAll();
 }
 
@@ -298,19 +336,19 @@ document.getElementById("searchResetBtn").onclick = function () {
 document.getElementById("tagReset").onclick = () => saveTags([]);
 document.getElementById("tagToggle").onclick = () => openTagPicker(document.getElementById("tagPicker").hidden);
 document.getElementById("tagDone").onclick = () => openTagPicker(false);
-document.getElementById("menuAll").onclick = e => changeMenu(false, e);
-document.getElementById("menuRecommend").onclick = e => changeMenu(true, e);
-document.getElementById('menuScraps').onclick = e => {
-  e.preventDefault(); onlyScraps = true; showOnlyRecommended = false; currentPage = 1;
-  document.getElementById('menuAll').classList.remove('active');
-  document.getElementById('menuRecommend').classList.remove('active');
-  document.getElementById('menuScraps').classList.add('active'); drawAll();
-};
-document.getElementById('commuteToggle').onclick = toggleCommute;
+for (const [id, mode] of Object.entries({menuAll: "all", menuRecommend: "recommended", menuScraps: "scraps"})) {
+  document.getElementById(id).onclick = e => {
+    e.preventDefault();
+    setFeed(mode);
+  };
+}
+document.getElementById('profileTagBtn').onclick = openTagSetting;
+document.getElementById('profilePickBtn').onclick = goPick;
+document.getElementById('profileScrapBtn').onclick = () => setFeed(feedMode === 'scraps' ? 'all' : 'scraps');
 document.getElementById('sortMode').onchange = () => { currentPage = 1; drawAll(); };
 document.getElementById('viewToggle').onclick = () => {
   tableMode = !tableMode;
-  document.getElementById('viewToggle').textContent = tableMode ? '카드형' : '게시판형'; drawAll();
+  document.getElementById('viewToggle').textContent = tableMode ? '피드형' : '게시판형'; drawAll();
 };
 document.getElementById('mobileMenu').onclick = () => {
   const open = document.getElementById('mainMenu').classList.toggle('open');
@@ -318,9 +356,11 @@ document.getElementById('mobileMenu').onclick = () => {
 };
 document.getElementById('searchInput').onkeydown = e => { if (e.key === 'Enter') document.getElementById('searchBtn').click(); };
 async function refreshNews(initial = false) {
-  [tagList, myTags, scraps] = await Promise.all([requestApi('/api/tags'), requestApi('/api/me/tags'), requestApi('/api/me/scraps')]);
-  newsList = null;
-  if (initial && myTags.length) changeMenu(true);
+  [tagList, myTags, scraps, newsList] = await Promise.all([
+    requestApi('/api/tags'), requestApi('/api/me/tags'), requestApi('/api/me/scraps'), requestApi('/api/news')
+  ]);
+  if (initial && new URLSearchParams(location.search).get('view') === 'scraps') setFeed('scraps');
+  else if (initial && myTags.length) setFeed('recommended');
   else drawAll();
   loadCommute();   // 새 기사가 들어오면 출퇴근 핫이슈도 다시 고름
 }
@@ -330,7 +370,7 @@ async function init() {
     setupExtras(me);
     setupProfile(me);
     await refreshNews(true);
-    if (!myTags.length) openTagPicker(true);
+    if (!myTags.length && feedMode !== 'scraps') openTagPicker(true);
   } catch (err) { showError(err); }
 }
 init();

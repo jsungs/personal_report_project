@@ -15,8 +15,7 @@
       <button id="mobileMenu" class="btn-gray mobile-menu" type="button" aria-expanded="false">☰ 메뉴</button>
       <nav class="menu" id="mainMenu">
         <a href="#" id="menuAll" class="menu-link active">전체 뉴스</a>
-        <a href="#" id="menuRecommend" class="menu-link">맞춤 추천 (10개)</a>
-        <!-- 1번 담당자(로그인/관리자) 페이지 연결 자리 -->
+        <a href="#" id="menuRecommend" class="menu-link">맞춤 추천</a>
         <a href="#" id="menuScraps" class="menu-link">북마크</a>
         <span id="userName"></span>
         <a class="menu-link" id="myPage" href="#profile">마이페이지</a>
@@ -97,24 +96,46 @@
     </section>
     <div class="main-feed" id="newsFeed">
       <section id="crawlAd" class="box extra-ad" hidden><div id="crawlAdContent"></div><span class="ad-label">광고</span><h2>새 기사를 모으고 있어요</h2><p class="sub-text">수집 중에도 뉴스를 볼 수 있습니다.</p><button id="crawlSkip" class="btn-gray">기다리지 않고 기사 보기</button></section>
-    <section id="todayPick" class="box" hidden></section>
-    <!-- 출퇴근 핫이슈: 최근 기사 중 금방 읽을 수 있는 짧은 기사 5개 -->
-    <section id="commuteBox" class="box commute" hidden>
-      <div class="commute-head">
-        <div><h2 class="commute-title" id="commuteTitle">출퇴근 핫이슈</h2><p class="commute-sub" id="commuteSub"></p></div>
-        <button id="commuteToggle" class="btn-gray" type="button" aria-expanded="true" aria-controls="commuteList">접기</button>
+    <!-- 프로필 (인스타 프로필 모양): 내 통계 · 관심 태그 · 버튼 -->
+    <section id="profileBox" class="box profile">
+      <div class="profile-top">
+        <div id="profileAvatar" class="profile-avatar" aria-hidden="true">U</div>
+        <div class="profile-info">
+          <p class="profile-name"><span id="feedName"></span><span class="profile-check" aria-hidden="true">✓</span></p>
+          <ul class="profile-stats">
+            <li><strong id="statArticles">0</strong><span>기사</span></li>
+            <li><strong id="statScraps">0</strong><span>북마크</span></li>
+            <li><strong id="statTags">0</strong><span>관심 태그</span></li>
+          </ul>
+        </div>
       </div>
-      <ol id="commuteList" class="commute-list"></ol>
+      <p id="profileBio" class="profile-bio"></p>
+      <p id="profileTags" class="profile-tags"></p>
+      <div class="profile-actions">
+        <button id="profileTagBtn" class="profile-btn primary" type="button">관심 태그 설정</button>
+        <button id="profilePickBtn" class="profile-btn" type="button">맞춤 추천</button>
+        <button id="profileScrapBtn" class="profile-btn" type="button" aria-pressed="false">북마크</button>
+      </div>
+      <p id="profileMessage" class="sub-text" role="status"></p>
+
+      <!-- 카테고리 (스토리 동그라미 모양) -->
+      <div class="story-row" role="group" aria-label="카테고리">
+        <button class="story-btn active" type="button" aria-pressed="true" onclick="changeCategory('전체', this)"><span class="story-circle" style="--cat:#64748b">전</span>전체</button>
+        <button class="story-btn" type="button" aria-pressed="false" onclick="changeCategory('정치', this)"><span class="story-circle" style="--cat:var(--category-politics)">정</span>정치</button>
+        <button class="story-btn" type="button" aria-pressed="false" onclick="changeCategory('사회', this)"><span class="story-circle" style="--cat:var(--category-society)">사</span>사회</button>
+        <button class="story-btn" type="button" aria-pressed="false" onclick="changeCategory('경제', this)"><span class="story-circle" style="--cat:var(--category-economy)">경</span>경제</button>
+        <button class="story-btn" type="button" aria-pressed="false" onclick="changeCategory('문화', this)"><span class="story-circle" style="--cat:var(--category-culture)">문</span>문화</button>
+      </div>
     </section>
-    <!-- 2. 큰 카테고리 메뉴 (정치, 사회, 경제, 문화) + 정렬 + 검색 -->
+
+    <!-- 출퇴근 핫이슈: 최근 기사 중 금방 읽을 수 있는 짧은 기사 5개 (인스타 '회원님을 위한 추천' 모양) -->
+    <section id="commuteBox" class="box suggest" hidden>
+      <div class="suggest-head"><h2 id="commuteTitle">출퇴근 핫이슈</h2><span id="commuteSub" class="sub-text"></span></div>
+      <ul id="commuteList" class="suggest-list"></ul>
+    </section>
+
+    <!-- 정렬 · 보기 방식 · 검색 -->
     <section class="filter-row">
-      <div class="category-box">
-        <button class="cat-btn active" type="button" onclick="changeCategory('전체', this)">전체</button>
-        <button class="cat-btn" type="button" onclick="changeCategory('정치', this)">정치</button>
-        <button class="cat-btn" type="button" onclick="changeCategory('사회', this)">사회</button>
-        <button class="cat-btn" type="button" onclick="changeCategory('경제', this)">경제</button>
-        <button class="cat-btn" type="button" onclick="changeCategory('문화', this)">문화</button>
-      </div>
 
       <div class="sort-row"><select id="sortMode" aria-label="정렬"><option value="match">맞춤 추천순</option><option value="date">최신순</option><option value="views">조회수순</option></select><button id="viewToggle" class="btn-gray">게시판형</button></div>
       <div class="search-row">
@@ -124,7 +145,7 @@
       </div>
     </section>
 
-    <!-- 4. 뉴스 게시판 목록 -->
+    <!-- 4. 뉴스 피드 (카테고리 색 타일) -->
     <section id="newsList" class="news-list"></section>
 
     <!-- 5. 페이지 이동 버튼 -->
