@@ -15,24 +15,22 @@ export default function App() {
   const [user, setUser] = useState(null)
   const [page, setPage] = useState('checking') // checking, login, loading, admin
 
-  // 처음 열 때 이미 로그인되어 있는지 확인
   useEffect(() => {
-    api('/api/me')
-      .then((me) => {
-        const target = new URLSearchParams(window.location.search).get('page')
-        if (target === 'admin' && me.is_admin) {
-          setUser(me)
-          setPage('admin')
-        } else {
-          window.location.replace('/news/index.html')
-        }
-      })
-      .catch(() => setPage('login'))
+    const target = new URLSearchParams(location.search).get('page')
+    if (!['login', 'signup', 'admin', 'briefing'].includes(target)) {
+      goNews()
+      return
+    }
+    api('/api/me').then(me => {
+      setUser(me)
+      if (target === 'admin' && me.is_admin) setPage('admin')
+      else if (target === 'briefing') setPage('loading')
+      else goNews()
+    }).catch(() => setPage('login'))
   }, [])
 
-  // 로그인 성공 → 기사 모으는 동안 광고 화면 → 뉴스 메인 화면
-  function handleLogin() {
-    setPage('loading')
+  function handleLogin(newMember) {
+    window.location.replace(newMember ? '/news/index.html?welcome=1' : '/news/index.html')
   }
 
   async function handleLogout() {

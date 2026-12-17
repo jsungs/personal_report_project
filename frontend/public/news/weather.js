@@ -81,12 +81,12 @@ function hourlyChart(hours) {
   let svg = `<svg class="weather-line" viewBox="0 0 ${W} ${H}" role="img" aria-label="앞으로 ${n}시간 기온: ` +
     hours.map(h => `${h.hour}시 ${h.temp}도`).join(', ') + `">`;
   svg += `<line x1="0" y1="${H - 1}" x2="${W}" y2="${H - 1}" stroke="#e2e8f0" stroke-width="1"/>`;
-  svg += `<polyline points="${points}" fill="none" stroke="#2563eb" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  svg += `<polyline points="${points}" fill="none" stroke="#202020" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
   hours.forEach((h, i) => {
     const cx = x(i).toFixed(1), cy = y(h.temp).toFixed(1);
     svg += `<g class="weather-point"><title>${h.hour}시 · ${h.temp}° · ${cleanText(h.label)}</title>` +
       `<circle cx="${cx}" cy="${cy}" r="14" fill="transparent"/>` +              // 마우스를 올리기 쉬운 넓은 영역
-      `<circle cx="${cx}" cy="${cy}" r="4" fill="#2563eb" stroke="#fff" stroke-width="2"/>` +
+      `<circle cx="${cx}" cy="${cy}" r="4" fill="#202020" stroke="#fff" stroke-width="2"/>` +
       `<text x="${cx}" y="${(cy - 9).toFixed(1)}" text-anchor="middle">${h.temp}°</text></g>`;
   });
   svg += '</svg>';

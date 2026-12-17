@@ -44,7 +44,7 @@ function countMatch(article) {
   return count;
 }
 
-// 조건에 맞는 뉴스 골라내고 정렬하기 (맞춤 추천·검색은 최대 10개)
+// 조건에 맞는 뉴스 골라내고 정렬하기 (피드의 맞춤 추천·검색은 최대 10개)
 function getFilteredNews(rows) {
   let result = [];
   for (let i = 0; i < rows.length; i++) {
@@ -54,14 +54,25 @@ function getFilteredNews(rows) {
     result.push(a);
   }
 
+  const mode = document.getElementById('sortMode').value;
   result.sort(function (a, b) {
-    let mode = document.getElementById('sortMode').value;
     let diff = mode === 'match' ? countMatch(b) - countMatch(a) : mode === 'views' ? b.views - a.views : 0;
     if (diff !== 0) return diff;
     return b.publishedAt.localeCompare(a.publishedAt) || b.id - a.id;
   });
 
-  if (searchWord !== "") return result.slice(0, SEARCH_LIMIT);
+  // 첫 방문에는 각 분야의 최신 기사를 한 건씩 번갈아 보여준다.
+  if (mode === 'mix' && currentCategory === '전체') {
+    const counts = new Map();
+    const rounds = [];
+    for (const row of result) {
+      const index = counts.get(row.category) || 0;
+      (rounds[index] ??= []).push(row);
+      counts.set(row.category, index + 1);
+    }
+    result = rounds.flat();
+  }
+  if (searchWord !== "" && !(signedIn && tableMode)) return result.slice(0, SEARCH_LIMIT);
   return result;
 }
 
@@ -130,15 +141,20 @@ function drawProfile() {
 const BOOKMARK_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>';
 
 function feedBookmark(id) {
+  if (!signedIn) return `<a class="feed-mark" href="/?page=login" aria-label="로그인 후 북마크" title="로그인 후 북마크">${BOOKMARK_ICON}</a>`;
   const saved = scraps.includes(id);
   return `<button type="button" class="feed-mark ${saved ? 'saved' : ''}" aria-pressed="${saved}" aria-label="${saved ? '북마크 취소' : '북마크'}" onclick="toggleScrap(${id})">${BOOKMARK_ICON}</button>`;
 }
 
 function drawNewsList(list) {
+  document.getElementById('feedHeading').textContent = {all:'전체 뉴스', recommended:'맞춤 추천', scraps:'북마크'}[feedMode];
+  document.getElementById('feedCount').textContent = list.length.toLocaleString('ko-KR') + '건';
   let board = document.getElementById("newsList");
   board.className = tableMode ? "news-list" : "news-list feed-grid";
   if (list.length === 0) {
     let text = feedMode === "scraps" ? "북마크한 기사가 없습니다." : "표시할 뉴스가 없습니다. 실제 기사가 수집되면 표시됩니다.";
+    if (searchWord || currentCategory !== '전체') text = '조건에 맞는 기사가 없습니다. 검색어나 분야를 바꿔 보세요.';
+    else if (feedMode === 'recommended') text = myTags.length ? '선택한 태그와 일치하는 기사가 아직 없습니다.' : '관심 태그를 고르면 맞춤 뉴스를 볼 수 있어요.';
     board.className = "news-list";
     board.innerHTML = '<div class="empty-box">' + text + '</div>';
     return;
@@ -164,7 +180,8 @@ function drawNewsList(list) {
       <article class="feed-tile" style="--cat:${catColor(a.category)}">
         <a href="detail.html?id=${a.id}" class="feed-link">
           <span class="feed-title">${cleanText(a.title)}</span>
-          <span class="feed-meta">${cleanText(a.category)} · 조회 ${a.views}</span>
+          <span class="tile-category">${cleanText(a.category)}</span>
+          <span class="feed-meta">${cleanText(a.source)} · 조회 ${a.views}</span>
           ${isAdmin && a.tags.length ? '<span class="feed-tags">' + tagBadges(a.tags) + '</span>' : ''}
         </a>
         <div class="feed-icons">${star}${feedBookmark(a.id)}</div>
@@ -190,14 +207,14 @@ function drawPagination(totalCount) {
 
 async function drawAll() {
   const version = ++requestVersion;
-  drawTags();
-  drawProfile();
+  if (signedIn) { drawTags(); drawProfile(); }
   let filtered;
   try {
     if (feedMode === "recommended") {
       const query = new URLSearchParams({
         sort: document.getElementById('sortMode').value,
         category: currentCategory === '전체' ? '' : currentCategory,
+        board: tableMode,
         q: searchWord
       });
       filtered = await requestApi('/api/news/recommended?' + query);
@@ -228,8 +245,7 @@ async function saveTags(next) {
   try {
     myTags = await requestApi('/api/me/tags', 'PUT', {tags: next});
     document.getElementById("tagMessage").textContent = "";
-    currentPage = 1;
-    drawAll();
+    setFeed(myTags.length ? 'recommended' : 'all');
     loadAd();
   } catch (err) { showError(err); }
   finally { saving = false; }
@@ -240,6 +256,7 @@ function clickTag(name) {
   else document.getElementById("tagMessage").textContent = "관심 태그는 최대 5개입니다. 다른 태그를 먼저 해제하세요.";
 }
 function scrapButton(id) {
+  if (!signedIn) return '<a href="/?page=login">로그인 후 저장</a>';
   return `<button class="scrap-btn ${scraps.includes(id) ? 'saved' : ''}" onclick="toggleScrap(${id})">${scraps.includes(id) ? '★ 북마크 취소' : '☆ 북마크'}</button>`;
 }
 async function toggleScrap(id) {
@@ -255,17 +272,19 @@ async function toggleScrap(id) {
 
 // 프로필 버튼: 관심 태그 설정 / 맞춤 추천(맞춤 픽 상세로) / 북마크
 function openTagSetting() {
+  if (matchMedia("(max-width: 960px)").matches) return chooseInterests();
   openTagPicker(true);
   document.getElementById("tagPanel").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 function goPick() {
+  if (!myTags.length) return chooseInterests();
   const pick = getPick();
   if (pick) { location.href = "detail.html?id=" + pick.id; return; }
-  document.getElementById("profileMessage").textContent = "관심 태그를 고르면 맞춤 기사를 추천해 드려요.";
+  document.getElementById("profileMessage").textContent = "최근 기사에 맞는 태그가 없어요. 관심 태그를 변경해 보세요.";
   openTagSetting();
 }
 
-// 출퇴근 핫이슈: 최근 기사 중 금방 읽을 수 있는 짧은 기사 5개 (글자 수는 보여주지 않음)
+// 출퇴근 핫이슈: 최근 기사 중 금방 읽을 수 있는 짧은 기사 4개 (글자 수는 보여주지 않음)
 function commuteText() {
   const hour = new Date().getHours();
   if (hour >= 6 && hour < 9) return ['출근길 핫이슈', '이동하면서 금방 읽는 기사'];
@@ -310,7 +329,6 @@ function movePage(page) {
 
 function setFeed(mode) {
   feedMode = mode;
-  currentPage = 1;
   document.getElementById("menuAll").classList.toggle("active", mode === "all");
   document.getElementById("menuRecommend").classList.toggle("active", mode === "recommended");
   const on = mode === "scraps";
@@ -339,6 +357,9 @@ document.getElementById("tagDone").onclick = () => openTagPicker(false);
 for (const [id, mode] of Object.entries({menuAll: "all", menuRecommend: "recommended", menuScraps: "scraps"})) {
   document.getElementById(id).onclick = e => {
     e.preventDefault();
+    document.getElementById('mainMenu').classList.remove('open');
+    document.getElementById('mobileMenu').setAttribute('aria-expanded', 'false');
+    if (mode === 'recommended' && !myTags.length) return chooseInterests();
     setFeed(mode);
   };
 }
@@ -348,6 +369,7 @@ document.getElementById('profileScrapBtn').onclick = () => setFeed(feedMode === 
 document.getElementById('sortMode').onchange = () => { currentPage = 1; drawAll(); };
 document.getElementById('viewToggle').onclick = () => {
   tableMode = !tableMode;
+  currentPage = 1;
   document.getElementById('viewToggle').textContent = tableMode ? '피드형' : '게시판형'; drawAll();
 };
 document.getElementById('mobileMenu').onclick = () => {
@@ -364,13 +386,93 @@ async function refreshNews(initial = false) {
   else drawAll();
   loadCommute();   // 새 기사가 들어오면 출퇴근 핫이슈도 다시 고름
 }
-async function init() {
+function chooseInterests() {
+  const dialog = document.getElementById('welcome');
+  const box = document.getElementById('welcomeTags');
+  const apply = document.getElementById('applyTags');
+  const error = document.getElementById('welcomeError');
+  const chosen = new Set(myTags);
+  let pending = false;
+  function update() {
+    apply.disabled = pending || !chosen.size;
+    apply.textContent = '맞춤 뉴스 보기 · ' + chosen.size + ' / ' + MAX_TAGS;
+    for (const button of box.children) {
+      const selected = chosen.has(button.textContent);
+      button.disabled = pending || (!selected && chosen.size >= MAX_TAGS);
+      button.classList.toggle('selected', selected);
+      button.setAttribute('aria-pressed', selected);
+    }
+  }
+  error.textContent = '';
+  box.replaceChildren();
+  for (const {name} of tagList) {
+    const button = makeTagButton(name);
+    button.onclick = () => {
+      if (chosen.has(name)) chosen.delete(name);
+      else chosen.add(name);
+      update();
+    };
+    box.appendChild(button);
+  }
+  const skip = document.getElementById('skipTags');
+  skip.onclick = () => dialog.close();
+  dialog.oncancel = e => { if (pending) e.preventDefault(); };
+  apply.onclick = async () => {
+    pending = skip.disabled = true;
+    update();
+    try {
+      myTags = await requestApi('/api/me/tags', 'PUT', {tags: [...chosen]});
+      dialog.close();
+      setFeed('recommended');
+      loadAd();
+    } catch (err) { error.textContent = err.message; }
+    finally { pending = skip.disabled = false; update(); }
+  };
+  update();
+  dialog.showModal();
+}
+
+async function showPublicNews() {
+  document.getElementById('guestRail').hidden = false;
+  const first = document.querySelector('#sortMode option[value="match"]');
+  first.value = 'mix';
+  first.textContent = '분야별 최신';
+  loadCommute();
+  newsList = await requestApi('/api/news');
+  drawAll();
+}
+
+function onAuthenticated(me, signup) {
+  document.getElementById('guestRail').hidden = true;
+  const first = document.querySelector('#sortMode option');
+  first.value = 'match';
+  first.textContent = '맞춤 추천순';
+  document.getElementById('sortMode').value = 'match';
+  searchWord = document.getElementById('searchInput').value = '';
+  currentCategory = '전체';
+  currentPage = 1;
+  document.querySelectorAll('.story-btn').forEach((button, i) => {
+    button.classList.toggle('active', i === 0);
+    button.setAttribute('aria-pressed', i === 0);
+  });
+  window.scrollTo(0, 0);
+  init(me, signup);
+}
+
+async function init(account, newMember = false) {
   try {
-    const me = await setupUser();
+    const me = await setupUser(account);
+    document.getElementById('editionDate').textContent = new Date().toLocaleDateString('ko-KR', {
+      year:'numeric', month:'long', day:'numeric', weekday:'long'
+    });
     setupExtras(me);
+    if (!me) return await showPublicNews();
     setupProfile(me);
     await refreshNews(true);
-    if (!myTags.length && feedMode !== 'scraps') openTagPicker(true);
+    if (newMember || new URLSearchParams(location.search).has('welcome')) {
+      history.replaceState(null, '', location.pathname);
+      if (!myTags.length) chooseInterests();
+    }
   } catch (err) { showError(err); }
 }
 init();

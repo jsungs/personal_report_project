@@ -95,7 +95,7 @@ def startup():
 
 register_news(app, get_login_user, get_admin_user)
 register_horoscope(app, get_login_user)
-register_weather(app, get_login_user)
+register_weather(app)
 
 
 def validate_account(username, password, require_password=True):
@@ -126,8 +126,8 @@ def login(data: LoginData, request: Request):
         raise HTTPException(401, "아이디 또는 비밀번호가 맞지 않습니다.")
     request.session.clear()
     request.session["user_id"] = user["id"]
-    # 로그인하면 기사 수집 시작 (화면은 그동안 광고를 보여 줌). 이미 돌고 있으면 새로 시작하지 않음
-    if os.getenv("AUTO_CRAWL_ON_LOGIN", "1") == "1":
+    # 자동 수집을 켠 경우에만 로그인 시 기사 수집 시작
+    if os.getenv("AUTO_CRAWL_ON_LOGIN", "0") == "1":
         crawler.start_crawl()
     return user_info(user)
 
@@ -191,6 +191,11 @@ def stock_search(q: str, request: Request):
     return result
 
 
+@app.get("/api/stocks/featured")
+def featured_stocks():
+    return stocks.featured_quotes()
+
+
 @app.get("/api/my-stocks")
 def my_stocks(request: Request):
     """내 관심종목 + 현재가 (화면에서 새로고침할 때마다 다시 조회)"""
@@ -248,8 +253,17 @@ def my_ad(request: Request, rotate: bool = False):
         "WHERE ut.user_id = %s AND nt.is_active = 1 ORDER BY ut.selection_order, ut.created_at, nt.sort_order",
         (user["id"],),
     )
-    # 관심 태그를 아직 안 골랐으면 기본 광고
-    tag = (random.choice(tags) if rotate else tags[0]) if tags else {"code": "default", "name": "맞춤 뉴스"}
+    if not tags:
+        return default_ad()
+    return ad_for_tag(random.choice(tags) if rotate else tags[0])
+
+
+@app.get("/api/ads/default")
+def default_ad():
+    return ad_for_tag({"code": "default", "name": "맞춤 뉴스"})
+
+
+def ad_for_tag(tag):
 
     # 1) 태그 전용 이미지(예: judiciary.png)가 있으면 그것부터
     # 2) 없으면 ad_map.json에서 이 태그에 정해 둔 카테고리 광고(예: politics/politics_01.png)

@@ -1,15 +1,15 @@
 /* 색과 글꼴은 여기서 한 번에 바꿀 수 있어요 */
 :root {
-  --bg: #f5f6f8;          /* 바탕 */
+  --bg: #f7f7f7;          /* 바탕 */
   --surface: #ffffff;     /* 카드 */
-  --ink: #111827;         /* 본문 글자 */
-  --ink-2: #374151;       /* 조금 흐린 글자 */
-  --muted: #6b7280;       /* 보조 글자 */
+  --ink: #121212;         /* 본문 글자 */
+  --ink-2: #393939;       /* 조금 흐린 글자 */
+  --muted: #656565;       /* 보조 글자 */
   --line: #e5e7eb;        /* 구분선 */
   --line-strong: #d1d5db;
-  --brand: #13203b;       /* 강조색 (짙은 남색) */
-  --brand-hover: #1e2f52;
-  --brand-soft: #eef1f6;
+  --brand: #131313;       /* 강조색 (짙은 남색) */
+  --brand-hover: #333333;
+  --brand-soft: #f3f3f3;
   --market: #0f766e;      /* 시황 태그 */
   --market-soft: #e6f4f2;
   --up: #d93a3a;          /* 상승 빨강 */
@@ -742,4 +742,13 @@ input:focus, select:focus {
   .admin {
     padding: 16px;
   }
+}
+
+.login-switch { display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px; }
+.back-news { font-size:14px; color:var(--ink); text-decoration:none; }
+.back-news:hover { text-decoration:underline; }
+@media(max-width:700px) {
+  .login-brand .login-points, .login-brand .login-headline { display:none; }
+  .login-brand { padding:18px 24px; gap:0; }
+  .login-panel { align-items:flex-start; padding-top:40px; }
 }

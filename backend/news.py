@@ -23,10 +23,7 @@ def prepare_db():
     execute('ALTER TABLE articles ADD COLUMN IF NOT EXISTS is_demo TINYINT(1) NOT NULL DEFAULT 0')
     execute('ALTER TABLE articles ADD COLUMN IF NOT EXISTS description TEXT NULL')
     execute('ALTER TABLE articles MODIFY source VARCHAR(100) NOT NULL')
-    # 예전에 쓰다가 지금은 쓰지 않는 컬럼·테이블 정리
-    execute('ALTER TABLE articles DROP COLUMN IF EXISTS tag_code, DROP COLUMN IF EXISTS keywords')
-    execute('ALTER TABLE tags DROP COLUMN IF EXISTS category')
-    execute('DROP TABLE IF EXISTS project_settings')
+    # 구버전의 articles.tag_code는 tags.code를 참조할 수 있어 기존 스키마는 보존한다.
     execute('CREATE TABLE IF NOT EXISTS user_scraps (user_id INT NOT NULL, article_id INT NOT NULL, PRIMARY KEY(user_id, article_id), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE)')
 
     # 공통 태그
@@ -133,15 +130,14 @@ def get_user_tags(user_id):
 
 def register_news(app, get_login_user, get_admin_user):
     @app.get('/api/news')
-    def news_list(request: Request):
-        get_login_user(request)
+    def news_list():
         rows = query_all(SELECT_ARTICLES + 'WHERE a.is_demo=0 GROUP BY a.id '
                          'ORDER BY a.published_at DESC, a.id DESC LIMIT %s', (NEWS_LIMIT,))
         return [article_info(a) for a in rows]
 
     @app.get('/api/news/recommended')
     def recommended(request: Request, category: str = '', q: str = '',
-                    sort: Literal['match', 'date', 'views'] = 'match'):
+                    sort: Literal['match', 'date', 'views'] = 'match', board: bool = False):
         user = get_login_user(request)
         order = {'match': 'matches.hits DESC, ', 'views': 'a.views DESC, ', 'date': ''}[sort]
         sql = SELECT_ARTICLES + '''
@@ -160,7 +156,8 @@ def register_news(app, get_login_user, get_admin_user):
         if q.strip():
             sql += " AND (LOCATE(%s,a.title)>0 OR LOCATE(%s,COALESCE(NULLIF(a.description,''),LEFT(a.body,160)))>0)"
             params.extend([q.strip(), q.strip()])
-        sql += ' GROUP BY a.id, matches.hits ORDER BY ' + order + 'a.published_at DESC, a.id DESC LIMIT 10'
+        sql += ' GROUP BY a.id, matches.hits ORDER BY ' + order + 'a.published_at DESC, a.id DESC LIMIT %s'
+        params.append(NEWS_LIMIT if board else 10)
         return [article_info(row) for row in query_all(sql, tuple(params))]
 
     @app.get('/api/admin/tags')
@@ -201,21 +198,20 @@ def register_news(app, get_login_user, get_admin_user):
         return store_tag(data, tag_id)
 
     @app.get('/api/commute-news')
-    def commute_news(request: Request):
-        """출퇴근 핫이슈: 최근 24시간 기사 중 본문이 짧아 금방 읽는 기사 5개
+    def commute_news():
+        """출퇴근 핫이슈: 최근 24시간 기사 중 본문이 짧아 금방 읽는 기사 4개
         (본문 200자 미만은 사진·알림 기사일 수 있어서 뺌. 글자 수는 화면에 보내지 않음)
         본문을 못 긁어와서 RSS 요약을 본문 대신 저장한 기사는 실제로 짧은 기사가 아니므로 뺌"""
-        get_login_user(request)
         real_body = 'is_demo=0 AND body_length >= 200 AND (description IS NULL OR body <> description)'
         rows = query_all(
             'SELECT id, title, source, category FROM articles '
             f'WHERE {real_body} AND published_at >= NOW() - INTERVAL 1 DAY '
-            'ORDER BY body_length ASC LIMIT 5')
+            'ORDER BY body_length ASC, id DESC LIMIT 4')
         if not rows:   # 최근 24시간 기사가 없으면 최신 50개 중에서 고름
             rows = query_all(
                 'SELECT * FROM (SELECT id, title, source, category, body_length FROM articles '
                 f'WHERE {real_body} ORDER BY published_at DESC LIMIT 50) recent '
-                'ORDER BY body_length ASC LIMIT 5')
+                'ORDER BY body_length ASC, id DESC LIMIT 4')
         return [{'id': r['id'], 'title': r['title'], 'category': r['category'],
                  'source': SOURCE_NAMES.get(r['source'], r['source'])} for r in rows]
 
@@ -237,8 +233,7 @@ def register_news(app, get_login_user, get_admin_user):
                  'minutes': min(10, max(1, -(-r['length'] // 500)))} for r in rows]
 
     @app.get('/api/news/{article_id}')
-    def news_detail(article_id: int, request: Request):
-        get_login_user(request)
+    def news_detail(article_id: int):
         a = query_one(SELECT_ARTICLES + 'WHERE a.id=%s AND a.is_demo=0 GROUP BY a.id', (article_id,))
         if not a:
             raise HTTPException(404, '기사를 찾을 수 없습니다.')

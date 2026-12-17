@@ -28,7 +28,14 @@ def run():
     admin, user = client(), client()
     name = 'test_' + str(time.time_ns())
     uid = None
-    call(user,'/api/news',status=401)
+    public = call(user, '/api/news')
+    assert all(not row['isDemo'] for row in public)
+    hot = call(user, '/api/commute-news')
+    assert isinstance(hot, list) and len(hot) <= 4
+    if public:
+        assert call(user, '/api/news/'+str(public[0]['id']))['id'] == public[0]['id']
+    for path in ('/api/news/recommended', '/api/me/scraps', '/api/me/tags'):
+        call(user, path, status=401)
     call(user,'/api/admin/users',status=401)
     call(admin,'/api/login','POST',{'username':'admin','password':os.getenv('TEST_ADMIN_PASSWORD','admin1234')})
     try:
