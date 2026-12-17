@@ -1,6 +1,37 @@
 # 퍼스널 리포트 / MyNews — 팀 통합본
 
-FastAPI + MariaDB + React(로그인/관리자) + HTML/JS(메인/상세) 구조입니다.
+## 2026-12-17 통합 업데이트
+
+[main 전체 소스 ZIP 다운로드](https://github.com/jsungs/personal_report_project/archive/refs/heads/main.zip) · [PR #2 변경 파일 27개 보기](https://github.com/jsungs/personal_report_project/pull/2/files)
+
+첫 화면에서 로그인 없이 뉴스를 읽고 검색할 수 있습니다. 로그인과 회원가입은 팝업으로 열리며, 가입 후 관심 태그를 선택하면 맞춤 뉴스가 표시됩니다. 로그인 전후에 같은 레이아웃을 사용합니다.
+
+| 확인할 기능 | 저장소 파일 |
+|---|---|
+| 상단 핫이슈 4개, 뉴스 피드, 회원 게시판 페이지당 12건 | [메인 HTML](frontend/public/news/index.html) · [화면 동작](frontend/public/news/app.js) · [디자인](frontend/public/news/style.css) |
+| 로그인·회원가입 팝업, 마이페이지 | [common.js](frontend/public/news/common.js) · [profile.js](frontend/public/news/profile.js) |
+| 날씨, 종목 시세, 광고 | [extras.js](frontend/public/news/extras.js) · [weather.js](frontend/public/news/weather.js) |
+| 회원 관리, 맞춤 추천, 관리자 태그 편집 | [main.py](backend/main.py) · [news.py](backend/news.py) · [TagManager.jsx](frontend/src/components/TagManager.jsx) |
+
+### 이미 설치한 팀원이 업데이트할 때
+
+기존 프로젝트 폴더에서 `git status`로 작업 중인 변경 사항을 확인하고 먼저 저장하세요. Git으로 복제한 경우 아래 명령을 순서대로 실행합니다. 충돌이나 오류가 발생하면 다음 단계로 넘어가기 전에 해결하세요.
+
+```powershell
+git switch main
+git pull --ff-only origin main
+git log -1 --oneline
+docker compose up -d --build
+docker compose ps
+```
+
+[뉴스 메인 화면](http://localhost:8081/news/index.html)을 열고 Ctrl+F5로 새로고침하세요. 이전 화면이 계속 보이면 `docker compose ps`에서 현재 폴더의 frontend가 8081 포트를 사용하는지 확인하세요.
+
+ZIP으로 받은 경우 기존 압축 파일은 자동으로 갱신되지 않습니다. 위 링크에서 새로 받으세요. 기존 DB를 계속 사용하려면 프로젝트 이름, DB 볼륨, 기존 `.env`를 유지하세요.
+
+- 실제 `.env`는 공유하지 않습니다. 신규 설치는 아래 절차에서 [환경 설정 예시](.env.example)를 사용합니다.
+- 수집한 기사와 사용자 데이터는 각 환경의 MariaDB에 저장됩니다. 새 DB에서 기사 목록이 비어 있으면 관리자 화면에서 기사 수집을 시작하세요.
+- 관심 종목 검색용 `backend/data/stocks.csv`는 생성 파일입니다. 파일이 없으면 서버 실행 후 `docker compose exec backend python make_stock_csv.py`로 생성하세요.
 
 **추천 방식: 공통 태그 53개**
 - 카테고리(정치·사회·경제·문화)는 기사를 가져온 RSS로 정해집니다.
@@ -36,7 +67,7 @@ docker compose up -d --build
 
 ## 2. 동작 확인
 
-1. `user1` 로그인 → 왼쪽 **관심 태그**(관심 종목 위)에서 태그 최대 5개 선택 → 맞춤 추천(10개), 검색/정렬/카테고리/카드·게시판형 확인.
+1. `user1` 로그인 → 프로필의 **관심 태그 설정**에서 태그 최대 5개 선택 → 맞춤 추천 피드(최대 10개), 검색/정렬/카테고리/게시판형 확인.
 2. 기사 상세 → 스크랩 → 목록의 스크랩함 → 새로고침/재로그인 후 유지 확인.
 3. 일반 사용자는 관리자 메뉴가 없고, `/api/admin/users` 직접 호출도 403. 비로그인은 401.
 4. 로그아웃 → `admin` 로그인 → 관리자 → 회원 추가/수정/비밀번호 재설정/삭제, 기사 카테고리 수정·삭제 확인.
