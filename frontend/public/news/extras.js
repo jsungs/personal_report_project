@@ -1,3 +1,52 @@
+// 메인과 기사 상세에서 같은 생활·금융 패널을 사용한다.
+document.getElementById('newsSidebar').insertAdjacentHTML('beforeend', `
+      <!-- 오늘(1시간 단위 2개)·내일 날씨 -->
+      <section class="box extra-panel" id="weatherPanel">
+        <div class="extra-head"><h2>날씨 <span id="weatherCity" class="sub-text"></span></h2></div>
+        <div id="weatherNow" class="weather-now"></div>
+        <div id="weatherChart" class="weather-chart"></div>
+        <p class="weather-label">내일 <span id="weatherTomorrowDate"></span></p>
+        <div id="weatherTomorrow" class="weather-tomorrow"></div>
+        <p id="weatherMessage" class="sub-text" role="status"></p>
+      </section>
+      <section class="box extra-panel" id="busPanel">
+        <div class="extra-head"><h2>서울 버스</h2></div>
+        <form class="extra-search" id="stationForm">
+          <input id="stationQuery" required minlength="2" maxlength="40" placeholder="정류장 이름 또는 번호" aria-label="정류장 이름 또는 번호">
+          <button class="btn-blue">검색</button>
+        </form>
+        <p class="sub-text" id="busMessage" role="status"></p>
+        <div id="busResults"></div>
+      </section>
+      <!-- 별자리 오늘의 운세: 별자리를 고르면 내 정보에 저장되고, '별자리 변경'을 누르면 다시 고를 수 있음 -->
+      <section class="box extra-panel" id="fortunePanel">
+        <div class="extra-head"><h2>오늘의 별자리 운세</h2><button id="zodiacChange" class="link-btn" type="button" aria-expanded="false" hidden>별자리 변경</button></div>
+        <div id="zodiacPicker" hidden>
+          <label for="zodiacSelect" class="sub-text">내 별자리를 골라주세요.</label>
+          <select id="zodiacSelect"></select>
+        </div>
+        <p id="zodiacName" class="fortune-sign" hidden></p>
+        <p id="fortuneText" class="fortune-text"></p>
+        <p id="fortuneMessage" class="sub-text" role="status"></p>
+      </section>
+`);
+document.getElementById('marketSidebar').innerHTML = `
+      <section class="box extra-panel" id="exchangePanel">
+        <div class="extra-head"><h2>기준 환율</h2><button id="rateRefresh" class="btn-gray">새로고침</button></div>
+        <ul id="rateList" class="extra-list"></ul>
+        <p class="sub-text" id="rateDate" role="status"></p>
+      </section>
+      <section class="box extra-panel" id="stockPanel">
+        <div class="extra-head"><h2><span id="stockTitle">관심 종목</span> <span id="stockCount" class="sub-text">0/5</span></h2><button id="stockRefresh" class="btn-gray">새로고침</button></div>
+        <ul id="stockList" class="extra-list"></ul>
+        <a class="stock-login" href="/?page=login">로그인하고 관심 종목 등록하기 →</a>
+        <form id="stockSearch" class="extra-search"><input id="stockQuery" placeholder="종목명 또는 코드" aria-label="종목 검색" required/><button class="btn-blue">검색</button></form>
+        <div id="stockResults" hidden><select id="stockSelect" aria-label="종목 검색 결과"></select><button id="stockAdd" class="btn-blue">등록</button></div>
+        <p id="stockMessage" class="sub-text" role="status"></p>
+      </section>
+      <section id="sideAd" class="box extra-ad" hidden><div id="sideAdContent"></div><span class="ad-label">광고</span></section>
+`;
+
 // 관심종목과 광고를 메인 화면에 연결합니다. (기사 수집 버튼·상태는 관리자 페이지에만 있음)
 let currentUser = null;
 let stockBusy = false;
@@ -82,22 +131,52 @@ async function removeStock(code, button) {
   catch (err) { stockMessage(err.message); }
   finally { button.disabled = false; }
 }
+// 선택한 주제와 가까운 패널을 먼저 보여 주되 실제 시세와 예보 값은 유지한다.
+function prioritizePanels(tags) {
+  const transport = tags.includes('교통') || (selectedCategory === '사회' && !tags.includes('환경·기후'));
+  const investment = tags.includes('증시·투자') || (selectedCategory === '경제' && !tags.includes('거시경제'));
+  el('busPanel').style.order = transport ? 1 : 2;
+  el('weatherPanel').style.order = transport ? 2 : 1;
+  el('fortunePanel').style.order = 3;
+  el('stockPanel').style.order = investment ? 1 : 2;
+  el('exchangePanel').style.order = investment ? 2 : 1;
+  el('sideAd').style.order = 3;
+}
+let adRequest = 0;
+let selectedCategory = '전체';
+function setCategory(category) {
+  selectedCategory = category;
+  sessionStorage.setItem('mews.category.' + (currentUser?.id ?? 'guest'), category);
+  loadAd();
+}
+
+let currentAd = null;
+function renderAdContent(box, ad) {
+  if (!box || !ad) return;
+  // 서버가 제공하는 동일 출처 광고 파일만 이미지로 사용한다.
+  if (ad.image_url?.startsWith('/api/ad-files/')) {
+    const img = document.createElement('img');
+    img.alt = ad.text;
+    img.onerror = () => img.replaceWith(ad.text);
+    img.src = ad.image_url;
+    box.replaceChildren(img);
+  } else box.textContent = ad.text;
+}
+
 async function loadAd(rotate = false) {
+  const version = ++adRequest;
+  currentAd = null;
   try {
     const owner = currentUser;
-    const path = rotate ? '/api/ads/me?rotate=true' : '/api/ads/me';
+    const path = '/api/ads/me?' + new URLSearchParams({rotate, category: selectedCategory});
     const ad = await requestApi(owner ? path : '/api/ads/default');
-    if (owner !== currentUser) return;
-    for (const id of ['sideAdContent', 'crawlAdContent']) {
-      const box = el(id); box.replaceChildren();
-      // 서버가 제공하는 동일 출처 광고 파일만 이미지로 사용합니다.
-      if (ad.image_url && ad.image_url.startsWith('/api/ad-files/')) {
-        const img = document.createElement('img'); img.src = ad.image_url; img.alt = ad.text;
-        img.onerror = () => { box.textContent = ad.text; }; box.appendChild(img);
-      } else box.textContent = ad.text;
+    if (owner !== currentUser || version !== adRequest) return;
+    currentAd = ad;
+    for (const id of ['sideAdContent', 'crawlAdContent', 'summaryAdContent']) {
+      renderAdContent(el(id), ad);
     }
     el('sideAd').hidden = false;
-  } catch (err) { el('sideAd').hidden = true; }
+  } catch (err) { if (version === adRequest) el('sideAd').hidden = true; }
 }
 async function checkCrawl() {
   if (crawlBusy) return;
@@ -179,18 +258,112 @@ async function setupFortune() {
 
 function setupExtras(me) {
   currentUser = me;
+  selectedCategory = sessionStorage.getItem('mews.category.' + (me?.id ?? 'guest')) || '전체';
+  if (!el('rateRefresh').onclick) {
+    el('stationForm').onsubmit = searchBus;
+    el('rateRefresh').onclick = loadRates;
+    loadRates();
+  }
   el('stockTitle').textContent = me ? '관심 종목' : '주요 종목';
   el('stockCount').textContent = '';
   el('stockList').replaceChildren();
   el('stockRefresh').onclick = loadStocks;
   el('stockSearch').onsubmit = searchStocks;
   el('stockAdd').onclick = addStock;
-  el('crawlSkip').onclick = () => { crawlSkipped = true; el('crawlAd').hidden = true; };
+  if (el('crawlSkip')) el('crawlSkip').onclick = () => { crawlSkipped = true; el('crawlAd').hidden = true; };
   loadStocks(); loadAd(true);
   if (!el('weatherNow').hasChildNodes()) loadWeather();
   if (!me) return;
   setupFortune();
+  if (!el("crawlAd")) return;
   checkCrawl();
   const timer = setInterval(checkCrawl, 5000);
   window.addEventListener('pagehide', () => clearInterval(timer), {once: true});
+}
+
+async function loadRates() {
+  el('rateRefresh').disabled = true;
+  el('rateDate').textContent = '환율 확인 중…';
+  try {
+    const {rates, date} = await requestApi('/api/exchange-rates');
+    el('rateList').replaceChildren();
+    for (const [code, name] of Object.entries({USD:'미국 1달러', EUR:'유럽 1유로', JPY100:'일본 100엔'})) {
+      const row = document.createElement('li');
+      const price = document.createElement('strong');
+      price.textContent = rates[code].toLocaleString('ko-KR', {minimumFractionDigits:2}) + '원';
+      row.append(name, price);
+      el('rateList').append(row);
+    }
+    el('rateDate').textContent = date ? date + ' 기준' : '';
+  } catch (error) { el('rateDate').textContent = error.message; }
+  finally { el('rateRefresh').disabled = false; }
+}
+
+let busVersion = 0;
+async function searchBus(event, station) {
+  event?.preventDefault();
+  const version = ++busVersion;
+  const box = el('busResults');
+  const message = el('busMessage');
+  box.replaceChildren();
+  message.textContent = '조회 중…';
+  try {
+    const path = station ? 'arrivals?ars_id=' + encodeURIComponent(station.ars_id)
+                         : 'stations?q=' + encodeURIComponent(el('stationQuery').value.trim());
+    const rows = await requestApi('/api/bus/' + path);
+    if (version !== busVersion) return;
+    message.textContent = !rows.length ? '검색 결과가 없습니다.' : station ? station.name + ' 도착 예정' : '정류장을 선택하세요.';
+    if (station) {
+      const refresh = document.createElement('button');
+      refresh.className = 'btn-gray';
+      refresh.textContent = '도착 정보 새로고침';
+      refresh.onclick = () => searchBus(null, station);
+      box.append(refresh);
+    }
+    for (const row of rows) {
+      const item = document.createElement(station ? 'p' : 'button');
+      if (station) item.textContent = [row.route, row.direction, row.first, row.second].filter(Boolean).join(' · ');
+      else {
+        item.textContent = row.name + ' · ' + row.ars_id;
+        item.onclick = () => searchBus(null, row);
+      }
+      box.append(item);
+    }
+  } catch (error) { if (version === busVersion) message.textContent = error.message; }
+}
+
+// 팀원 브리핑처럼 제목으로 패널을 열고 닫는다. 새로고침 버튼은 독립적으로 유지한다.
+const panelIcons = {
+  weatherPanel: 'M7 16a5 5 0 1 1 9-5 4 4 0 1 1 1 8H7a3 3 0 1 1 0-6h2 M12 1v2 M3 5l2 2 M21 5l-2 2',
+  busPanel: 'M5 17V6q0-3 3-3h8q3 0 3 3v11q0 2-2 2H7q-2 0-2-2ZM5 12h14M8 19v2m8-2v2M8 15h1m6 0h1',
+  fortunePanel: 'M10 3q0 9 8 9-8 0-8 9 0-9-8-9 8 0 8-9ZM19 2v6m-3-3h6',
+  exchangePanel: 'M3 7h17l-4-4m5 14H4l4 4',
+  stockPanel: 'M3 19h18M3 15l6-6 4 4 8-9m-6 0h6v6'
+};
+for (const [id, path] of Object.entries(panelIcons)) {
+  const panel = el(id);
+  const head = panel.querySelector('.extra-head');
+  const title = head.querySelector('h2');
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'panel-toggle';
+  toggle.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + path + '"/></svg>';
+  const label = document.createElement('span');
+  label.append(...title.childNodes);
+  toggle.append(label);
+  title.append(toggle);
+  const wrap = document.createElement('div');
+  const content = document.createElement('div');
+  wrap.className = 'panel-content';
+  wrap.id = id + 'Body';
+  while (head.nextSibling) content.append(head.nextSibling);
+  wrap.append(content);
+  panel.append(wrap);
+  toggle.setAttribute('aria-controls', wrap.id);
+  toggle.setAttribute('aria-expanded', 'true');
+  toggle.onclick = () => {
+    wrap.inert = !wrap.inert;
+    toggle.setAttribute('aria-expanded', String(!wrap.inert));
+    panel.classList.toggle('folded', wrap.inert);
+  };
 }

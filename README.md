@@ -8,7 +8,7 @@
 
 | 확인할 기능 | 저장소 파일 |
 |---|---|
-| 상단 핫이슈 4개, 뉴스 피드, 회원 게시판 페이지당 12건 | [메인 HTML](frontend/public/news/index.html) · [화면 동작](frontend/public/news/app.js) · [디자인](frontend/public/news/style.css) |
+| 상단 핫이슈 4개, 뉴스 피드, 회원 게시판 페이지당 9건 | [메인 HTML](frontend/public/news/index.html) · [화면 동작](frontend/public/news/app.js) · [디자인](frontend/public/news/style.css) |
 | 로그인·회원가입 팝업, 마이페이지 | [common.js](frontend/public/news/common.js) · [profile.js](frontend/public/news/profile.js) |
 | 날씨, 종목 시세, 광고 | [extras.js](frontend/public/news/extras.js) · [weather.js](frontend/public/news/weather.js) |
 | 회원 관리, 맞춤 추천, 관리자 태그 편집 | [main.py](backend/main.py) · [news.py](backend/news.py) · [TagManager.jsx](frontend/src/components/TagManager.jsx) |
@@ -37,7 +37,7 @@ ZIP으로 받은 경우 기존 압축 파일은 자동으로 갱신되지 않습
 - 카테고리(정치·사회·경제·문화)는 기사를 가져온 RSS로 정해집니다.
 - 태그는 카테고리와 상관없이 기사를 주제별로 나눈 것입니다 (`backend/tags_data.py`).
 - 사용자는 관심 태그를 최대 5개 고르고, 그 태그가 붙은 기사를 추천받습니다.
-- 태그는 추천 계산에만 쓰고 목록·상세 화면에는 표시하지 않습니다.
+- 기사의 태그를 추천 계산에 사용하고 목록과 상세 화면에 배지로 표시합니다.
 - 기사 태그 붙이는 순서: 뉴스가 아닌 코너 거르기(`non_news.py`) → 확인 단어 매칭 → 못 찾은 기사만 로컬 LLM(gemma3:1b) → 그래도 없으면 태그 없음.
 
 ## 1. 최초 실행 (Windows / VS Code PowerShell)
@@ -67,7 +67,7 @@ docker compose up -d --build
 
 ## 2. 동작 확인
 
-1. `user1` 로그인 → 프로필의 **관심 태그 설정**에서 태그 최대 5개 선택 → 맞춤 추천 피드(최대 10개), 검색/정렬/카테고리/게시판형 확인.
+1. `user1` 로그인 → 프로필의 **관심 태그 설정**에서 태그 최대 5개 선택 → 맞춤 추천 피드(최대 9개), 검색/정렬/카테고리/게시판형 확인.
 2. 기사 상세 → 스크랩 → 목록의 스크랩함 → 새로고침/재로그인 후 유지 확인.
 3. 일반 사용자는 관리자 메뉴가 없고, `/api/admin/users` 직접 호출도 403. 비로그인은 401.
 4. 로그아웃 → `admin` 로그인 → 관리자 → 회원 추가/수정/비밀번호 재설정/삭제, 기사 카테고리 수정·삭제 확인.
@@ -120,6 +120,10 @@ DB 테이블: `news_tags`(태그 53개, 서버 시작 때 `tags_data.py` 내용�
 태그나 확인 단어를 고치려면 `backend/tags_data.py`를 수정하고 backend를 다시 시작하세요 (`docker compose restart backend`).
 
 ## 5. 기사 수집 · LLM 태그 분류 · AI 요약
+
+MEWS에서 기사를 열면 본문 위의 **AI 핵심 요약** 영역에 진행 상태와 광고가 표시되고, 요약이 완성되면 해당 자리에 5줄 요약이 나타납니다. 저장된 요약이 있으면 광고 없이 바로 표시됩니다. 수집한 기사에서 사건의 핵심, 배경, 구체적인 수치와 근거, 영향과 후속 내용을 우선합니다. 요약 중에도 바로 본문을 읽을 수 있습니다.
+
+요약 전용 모델을 설정하려면 로컬 환경의 `SUMMARY_OLLAMA_URL`과 `SUMMARY_MODEL`을 지정합니다. 기본값은 기존 Ollama 주소와 모델입니다. 본문과 요약 형식이 그대로인 동안 저장한 결과를 재사용합니다.
 
 ```powershell
 docker compose --profile llm up -d --build

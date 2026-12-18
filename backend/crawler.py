@@ -4,7 +4,7 @@
 # 3) 링크에 들어가서 본문을 가져오고 (못 찾으면 RSS 요약을 본문으로 사용)
 # 4) 공통 태그를 붙여서 DB에 저장 (단어 매칭 → 안 되면 로컬 LLM)
 import os
-import html
+from article_text import article_text
 import time
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -107,9 +107,9 @@ def read_rss(rss_url):
         desc_text = ""
         if desc:  # 요약에 HTML 태그가 섞여 있는 경우가 있어서 글자만 남김
             desc_text = BeautifulSoup(desc.get_text(), "html.parser").get_text(" ", strip=True)
-            desc_text = html.unescape(desc_text)
+            desc_text = article_text(desc_text)
         rows.append({
-            "title": html.unescape(title.get_text(strip=True)),   # &#8595; 같은 글자를 ↓로 바꿈
+            "title": article_text(title.get_text(strip=True)),   # &#8595; 같은 글자를 ↓로 바꿈
             "url": link.get_text(strip=True),
             "description": desc_text[:500],
             "date": parse_date(pub.get_text(strip=True)) if pub else parse_date(""),
@@ -125,9 +125,9 @@ def find_body(soup, source):
         box = soup.select_one(selector)
         if box is None:
             continue
-        for tag in box(["script", "style", "noscript", "svg", "figure", "button", "aside"]):
+        for tag in box(["script", "style", "noscript", "svg", "figure", "button", "aside", "iframe", "textarea"]):
             tag.decompose()
-        body = box.get_text("\n", strip=True)
+        body = article_text(box.get_text("\n", strip=True))
         if len(body) >= MIN_BODY_LENGTH:
             return body
     return None
@@ -146,7 +146,7 @@ def get_body(item):
                 tag.decompose()
             body = llm_crawling(soup.get_text("\n", strip=True))
             if body and len(body) >= MIN_BODY_LENGTH:
-                return body, True
+                return article_text(body), True
     except Exception as e:
         print("본문 가져오기 실패:", item["url"], e)
     return item["description"] or item["title"], False
@@ -240,3 +240,17 @@ def start_crawl(min_interval=0):
         status["message"] = "수집 시작"
     threading.Thread(target=crawl_all, daemon=True).start()
     return True
+
+
+def schedule_crawls():
+    """Run the same non-overlapping crawl used by the admin button."""
+    interval = int(os.getenv("CRAWL_INTERVAL_SECONDS", "900"))
+    stop = threading.Event()
+
+    def run():
+        while not stop.wait(interval):
+            start_crawl(min_interval=interval)
+
+    if interval > 0:
+        threading.Thread(target=run, daemon=True, name="rss-scheduler").start()
+    return stop

@@ -17,8 +17,12 @@ from news import prepare_db, register_news
 from horoscope import prepare_horoscope_db, register_horoscope
 from weather import register_weather
 import crawler
+import threading
+from bus import register_bus
+from exchange import register_exchange
 import stocks
-from llm import summarize_article
+from llm import brief_summary, summarize_article, summary_key
+from article_text import article_text
 
 app = FastAPI()
 
@@ -91,11 +95,19 @@ def user_info(user):
 def startup():
     prepare_db()
     prepare_horoscope_db()
+    app.state.crawl_stop = crawler.schedule_crawls()
+
+
+@app.on_event("shutdown")
+def stop_schedule():
+    app.state.crawl_stop.set()
 
 
 register_news(app, get_login_user, get_admin_user)
 register_horoscope(app, get_login_user)
 register_weather(app)
+register_bus(app)
+register_exchange(app)
 
 
 def validate_account(username, password, require_password=True):
@@ -160,22 +172,40 @@ def crawl_status(request: Request):
 
 # ---------- 기사 요약 ----------
 
+summary_slots = threading.BoundedSemaphore(2)
+summary_locks = [threading.Lock() for _ in range(64)]
+
+
 @app.post("/api/articles/{article_id}/summary")
-def article_summary(article_id: int, request: Request):
-    """요약 버튼: 이미 만든 요약이 있으면 그대로, 없으면 LLM으로 만들어 저장"""
-    get_login_user(request)
-    article = query_one("SELECT title, body, summary FROM articles WHERE id = %s AND is_demo = 0", (article_id,))
-    if not article:
-        raise HTTPException(404, "기사를 찾을 수 없습니다.")
-    if article["summary"]:
-        return {"summary": article["summary"]}
-    try:
-        summary = summarize_article(article["title"], article["body"])
-    except Exception as e:
-        print("요약 실패:", e)
-        raise HTTPException(500, "요약을 만들지 못했습니다. Ollama가 켜져 있는지 확인하세요.")
-    execute("UPDATE articles SET summary = %s WHERE id = %s", (summary, article_id))
-    return {"summary": summary}
+def article_summary(article_id: int):
+    # 같은 기사에 대한 요청은 한 번만 생성하며, 비회원도 공개 기사만 요약한다.
+    with summary_locks[article_id % len(summary_locks)]:
+        article = query_one("SELECT title, body, summary FROM articles WHERE id = %s AND is_demo = 0", (article_id,))
+        if not article:
+            raise HTTPException(404, "기사를 찾을 수 없습니다.")
+        article["body"] = article_text(article["body"])
+        article["title"] = article_text(article["title"])
+        cached = brief_summary(article["summary"], article["body"])
+        if cached:
+            return {"summary": cached}
+        if not (article["body"] or "").strip() or article["body"] == article["title"]:
+            raise HTTPException(422, "수집한 기사 본문이 없어 요약을 만들 수 없습니다.")
+        if not summary_slots.acquire(blocking=False):
+            raise HTTPException(503, "다른 기사를 요약 중입니다. 잠시 후 다시 시도하세요.")
+        try:
+            summary = summarize_article(article["title"], article["body"])
+            if not summary:
+                raise ValueError("invalid summary")
+        except (ValueError, KeyError, TypeError):
+            raise HTTPException(502, "요약 결과를 확인할 수 없습니다. 원문을 읽거나 다시 시도해 주세요.")
+        except Exception as error:
+            print("요약 실패:", type(error).__name__)
+            raise HTTPException(503, "요약 서버가 응답하지 않습니다. 잠시 후 다시 시도하세요.")
+        finally:
+            summary_slots.release()
+        stored = summary_key(article["body"]) + "\n" + summary
+        execute("UPDATE articles SET summary = %s WHERE id = %s", (stored, article_id))
+        return {"summary": summary}
 
 
 # ---------- 관심종목 ----------
@@ -244,7 +274,7 @@ def delete_stock(code: str, request: Request):
 # ---------- 광고 ----------
 
 @app.get("/api/ads/me")
-def my_ad(request: Request, rotate: bool = False):
+def my_ad(request: Request, rotate: bool = False, category: str = ""):
     """기본은 첫 관심 태그, 뉴스 화면을 새로 열면 관심 태그 중 무작위 선택
     태그 전용 이미지 → ad_map.json의 카테고리 광고 → 글자 순서로 고름"""
     user = get_login_user(request)
@@ -253,6 +283,13 @@ def my_ad(request: Request, rotate: bool = False):
         "WHERE ut.user_id = %s AND nt.is_active = 1 ORDER BY ut.selection_order, ut.created_at, nt.sort_order",
         (user["id"],),
     )
+    folder = {"정치": "politics", "사회": "society", "경제": "economy", "문화": "culture"}.get(category)
+    if folder:
+        mapping = ad_map()
+        tags = [t for t in tags if mapping.get(t["code"], "").startswith(folder + "/")]
+        if not tags:
+            code = next((k for k, v in mapping.items() if v.startswith(folder + "/")), "default")
+            return ad_for_tag({"code": code, "name": category})
     if not tags:
         return default_ad()
     return ad_for_tag(random.choice(tags) if rotate else tags[0])

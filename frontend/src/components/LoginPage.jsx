@@ -33,7 +33,7 @@ export default function LoginPage({ onLogin }) {
       <section className="login-brand">
         <span className="logo">
           <span className="logo-mark" aria-hidden="true">M</span>
-          MyNews
+          MEWS
         </span>
         <div>
           <h1 className="login-headline">관심 주제에 맞는 뉴스, 한 화면에.</h1>
@@ -43,7 +43,7 @@ export default function LoginPage({ onLogin }) {
             <li>북마크한 기사를 언제든 다시 보기</li>
           </ul>
         </div>
-        <p className="login-foot">퍼스널 리포트 · MyNews</p>
+        <p className="login-foot">MEWS</p>
       </section>
 
       <section className="login-panel">

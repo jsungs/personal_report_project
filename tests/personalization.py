@@ -52,7 +52,7 @@ with TestClient(app) as guest:
         for tag in ([x,y] if i == 0 else [z] if i == 1 else [x]):
             execute('INSERT INTO article_tags (article_id,tag_id) VALUES (%s,%s)', (article, tag['id']))
     rows = call(a, feed)
-    assert len(rows) == 10 and rows[0]['title'] == 'item-0'
+    assert len(rows) == 9 and rows[0]['title'] == 'item-0'
     assert len(call(a, feed+'?board=true')) == 13
     assert [r['title'] for r in call(b, feed)] == ['item-1']
     assert call(a, feed+'?q=item-13&sort=date')[0]['title'] == 'item-13'

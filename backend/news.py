@@ -7,6 +7,8 @@ from typing import Literal
 from db import transaction, query_all, query_one, execute
 from auth import hash_password
 from tags_data import TAGS
+from llm import brief_summary
+from article_text import article_text
 from tagger import tag_untagged_articles
 
 CATEGORIES = ['정치', '사회', '경제', '문화']
@@ -79,11 +81,11 @@ def sync_tags():
 
 
 def article_info(a):
-    """화면에 보낼 기사 정보. tags는 맞춤 추천 계산에만 쓰고 화면에는 표시하지 않음"""
+    """기존에 수집된 기사도 동일하게 특수문자를 정리한다."""
     return {
         'id': a['id'],
-        'title': a['title'],
-        'summary': a['description'] or a['preview'],
+        'title': article_text(a['title']),
+        'summary': article_text(a['description'] or a['preview']),
         'category': a['category'],
         'source': SOURCE_NAMES.get(a['source'], a['source']),
         'publishedAt': str(a['published_at']),
@@ -157,7 +159,7 @@ def register_news(app, get_login_user, get_admin_user):
             sql += " AND (LOCATE(%s,a.title)>0 OR LOCATE(%s,COALESCE(NULLIF(a.description,''),LEFT(a.body,160)))>0)"
             params.extend([q.strip(), q.strip()])
         sql += ' GROUP BY a.id, matches.hits ORDER BY ' + order + 'a.published_at DESC, a.id DESC LIMIT %s'
-        params.append(NEWS_LIMIT if board else 10)
+        params.append(NEWS_LIMIT if board else 9)
         return [article_info(row) for row in query_all(sql, tuple(params))]
 
     @app.get('/api/admin/tags')
@@ -212,7 +214,7 @@ def register_news(app, get_login_user, get_admin_user):
                 'SELECT * FROM (SELECT id, title, source, category, body_length FROM articles '
                 f'WHERE {real_body} ORDER BY published_at DESC LIMIT 50) recent '
                 'ORDER BY body_length ASC, id DESC LIMIT 4')
-        return [{'id': r['id'], 'title': r['title'], 'category': r['category'],
+        return [{'id': r['id'], 'title': article_text(r['title']), 'category': r['category'],
                  'source': SOURCE_NAMES.get(r['source'], r['source'])} for r in rows]
 
     @app.get('/api/news/previews')
@@ -229,7 +231,7 @@ def register_news(app, get_login_user, get_admin_user):
             'COALESCE(body_length, CHAR_LENGTH(body), 0) AS length '
             f'FROM articles WHERE id IN ({marks})', tuple(id_list))
         # 한국어 기사는 1분에 약 500자 읽는다고 보고(올림), 1~10분 사이로 맞춤 (글자 수는 화면에 보내지 않음)
-        return [{'id': r['id'], 'body': r['body'],
+        return [{'id': r['id'], 'body': article_text(r['body']),
                  'minutes': min(10, max(1, -(-r['length'] // 500)))} for r in rows]
 
     @app.get('/api/news/{article_id}')
@@ -241,8 +243,8 @@ def register_news(app, get_login_user, get_admin_user):
         execute('UPDATE articles SET views=views+1 WHERE id=%s', (article_id,))
         result = article_info(a)
         result['views'] += 1
-        result['content'] = extra['body']
-        result['aiSummary'] = extra['summary']
+        result['content'] = article_text(extra['body'])
+        result['aiSummary'] = brief_summary(extra['summary'], result['content'])
         return result
 
     # ---------- 공통 태그 ----------

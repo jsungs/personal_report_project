@@ -5,7 +5,7 @@ export default function Header({ user, onGoHome, onLogout }) {
       <header className="header">
         <button type="button" className="logo logo-btn" onClick={onGoHome}>
           <span className="logo-mark" aria-hidden="true">P</span>
-          퍼스널 리포트
+          MEWS
         </button>
 
         <nav className="header-menu">

@@ -1,6 +1,5 @@
 // =======================================================
-// 메인화면 (인스타 프로필 모양) / 피드 / 관심 태그(최대 5개) / 검색(10개)
-// 기사 태그는 추천 계산에만 쓰고 화면에는 보여주지 않습니다. (관리자만 표시)
+// 메인화면 (인스타 프로필 모양) / 피드 / 관심 태그(최대 5개) / 검색(9개)
 // =======================================================
 
 let newsList = [];
@@ -17,17 +16,8 @@ let searchWord = "";
 let currentPage = 1;
 
 const MAX_TAGS = 5;                   // 최대 선택 가능 태그 수
-const SEARCH_LIMIT = 10;              // 검색 시 보여줄 최대 기사 수
-const PAGE_SIZE = 12;                 // 한 페이지당 기사 수 (피드 4칸 × 3줄)
+const PAGE_SIZE = 9;                 // 기본 3열 × 3행
 
-// 카테고리별 색 (category-colors.md 기준, 값은 style.css의 CSS 변수)
-const CATEGORY_COLORS = {
-  "정치": "var(--category-politics)", "경제": "var(--category-economy)",
-  "사회": "var(--category-society)", "문화": "var(--category-culture)",
-};
-function catColor(category) { return CATEGORY_COLORS[category] || "#64748b"; }
-
-// 기사 제목·요약에 검색어가 있는지 확인
 function hasWord(article, word) {
   let w = word.toLowerCase();
   if (article.title.toLowerCase().indexOf(w) !== -1) return true;
@@ -44,7 +34,40 @@ function countMatch(article) {
   return count;
 }
 
-// 조건에 맞는 뉴스 골라내고 정렬하기 (피드의 맞춤 추천·검색은 최대 10개)
+// 분야별 맞춤 순위를 유지하고, 네 분야가 등장하는 순서만 매 회차 섞는다.
+// 같은 목록을 다시 그릴 때는 페이지와 북마크 위치가 바뀌지 않는다.
+const categoryRounds = [];
+function mixCategories(rows) {
+  const groups = new Map(Object.keys(CATEGORY_COLORS).map(name => [name, []]));
+  const other = [];
+  for (const row of rows) (groups.get(row.category) ?? other).push(row);
+  const count = Math.max(...Array.from(groups.values(), group => group.length));
+  const mixed = [];
+  for (let i = 0; i < count; i++) {
+    if (!categoryRounds[i]) {
+      const order = [...groups.keys()];
+      for (let j = order.length - 1; j > 0; j--) {
+        const k = Math.floor(Math.random() * (j + 1));
+        [order[j], order[k]] = [order[k], order[j]];
+      }
+      if (i && order[0] === categoryRounds[i - 1].at(-1)) {
+        [order[0], order[1]] = [order[1], order[0]];
+      }
+      categoryRounds.push(order);
+    }
+    for (const name of categoryRounds[i]) {
+      const row = groups.get(name)[i];
+      if (row) mixed.push(row);
+    }
+  }
+  return mixed.concat(other);
+}
+
+function randomizeAllNews() {
+  return signedIn && feedMode === 'all' && currentCategory === '전체' && !searchWord;
+}
+
+// 조건에 맞는 뉴스 골라내고 정렬하기 (피드의 맞춤 추천·검색은 최대 9개)
 function getFilteredNews(rows) {
   let result = [];
   for (let i = 0; i < rows.length; i++) {
@@ -61,6 +84,8 @@ function getFilteredNews(rows) {
     return b.publishedAt.localeCompare(a.publishedAt) || b.id - a.id;
   });
 
+  if (mode === 'match' && randomizeAllNews()) result = mixCategories(result);
+
   // 첫 방문에는 각 분야의 최신 기사를 한 건씩 번갈아 보여준다.
   if (mode === 'mix' && currentCategory === '전체') {
     const counts = new Map();
@@ -72,7 +97,7 @@ function getFilteredNews(rows) {
     }
     result = rounds.flat();
   }
-  if (searchWord !== "" && !(signedIn && tableMode)) return result.slice(0, SEARCH_LIMIT);
+  if (searchWord !== "" && !(signedIn && tableMode)) return result.slice(0, PAGE_SIZE);
   return result;
 }
 
@@ -118,7 +143,7 @@ function todayText() {
 
 // 맞춤 픽: 관심 태그가 가장 많이 겹치는 기사, 같으면 최신 기사
 function getPick() {
-  const matched = newsList.filter(a => countMatch(a) > 0);
+  const matched = categoryNews().filter(a => countMatch(a) > 0);
   matched.sort((a, b) => countMatch(b) - countMatch(a) || b.publishedAt.localeCompare(a.publishedAt));
   return matched[0];
 }
@@ -132,7 +157,7 @@ function drawProfile() {
   document.getElementById("statTags").textContent = myTags.length;
 
   const today = todayText();
-  const todayMatched = newsList.filter(a => countMatch(a) > 0 && a.publishedAt.startsWith(today)).length;
+  const todayMatched = categoryNews().filter(a => countMatch(a) > 0 && a.publishedAt.startsWith(today)).length;
   document.getElementById("profileBio").textContent = "태그 맞춤 뉴스 · 오늘의 맞춤 기사 " + todayMatched + "건";
   document.getElementById("profileTags").textContent = myTags.map(t => "#" + t).join(" ");
 }
@@ -146,11 +171,12 @@ function feedBookmark(id) {
   return `<button type="button" class="feed-mark ${saved ? 'saved' : ''}" aria-pressed="${saved}" aria-label="${saved ? '북마크 취소' : '북마크'}" onclick="toggleScrap(${id})">${BOOKMARK_ICON}</button>`;
 }
 
-function drawNewsList(list) {
+function drawNewsList(list, animate) {
   document.getElementById('feedHeading').textContent = {all:'전체 뉴스', recommended:'맞춤 추천', scraps:'북마크'}[feedMode];
   document.getElementById('feedCount').textContent = list.length.toLocaleString('ko-KR') + '건';
   let board = document.getElementById("newsList");
   board.className = tableMode ? "news-list" : "news-list feed-grid";
+  board.classList.toggle("feed-change", animate);
   if (list.length === 0) {
     let text = feedMode === "scraps" ? "북마크한 기사가 없습니다." : "표시할 뉴스가 없습니다. 실제 기사가 수집되면 표시됩니다.";
     if (searchWord || currentCategory !== '전체') text = '조건에 맞는 기사가 없습니다. 검색어나 분야를 바꿔 보세요.';
@@ -167,7 +193,7 @@ function drawNewsList(list) {
     html = '<div class="table-scroll"><table class="news-table"><thead><tr><th>번호</th><th>분류</th><th>제목</th><th>언론사</th><th>조회</th><th>작성일</th><th>북마크</th></tr></thead><tbody>';
     for (let i = start; i < end; i++) {
       let a = list[i];
-      html += `<tr><td>${a.id}</td><td>${cleanText(a.category)}</td><td><a href="detail.html?id=${a.id}">${cleanText(a.title)}</a>${isAdmin && a.tags.length ? '<div class="tag-line">' + tagBadges(a.tags) + '</div>' : ''}</td><td>${cleanText(a.source)}</td><td>${a.views}</td><td>${cleanText(a.publishedAt)}</td><td>${scrapButton(a.id)}</td></tr>`;
+      html += `<tr style="--cat:${catColor(a.category)}"><td>${a.id}</td><td>${cleanText(a.category)}</td><td><a href="detail.html?id=${a.id}">${cleanText(a.title)}</a>${a.tags.length ? '<div class="tag-line">' + tagBadges(a.tags) + '</div>' : ''}</td><td>${cleanText(a.source)}</td><td>${a.views}</td><td>${cleanText(a.publishedAt)}</td><td>${scrapButton(a.id)}</td></tr>`;
     }
     board.innerHTML = html + '</tbody></table></div>';
     return;
@@ -182,7 +208,7 @@ function drawNewsList(list) {
           <span class="feed-title">${cleanText(a.title)}</span>
           <span class="tile-category">${cleanText(a.category)}</span>
           <span class="feed-meta">${cleanText(a.source)} · 조회 ${a.views}</span>
-          ${isAdmin && a.tags.length ? '<span class="feed-tags">' + tagBadges(a.tags) + '</span>' : ''}
+          ${a.tags.length ? '<span class="feed-tags">' + tagBadges(a.tags) + '</span>' : ''}
         </a>
         <div class="feed-icons">${star}${feedBookmark(a.id)}</div>
       </article>`;
@@ -205,8 +231,13 @@ function drawPagination(totalCount) {
   pageBox.innerHTML = html;
 }
 
-async function drawAll() {
+async function drawAll(animate = true) {
   const version = ++requestVersion;
+  if (signedIn) {
+    el('sortMode').options[0].textContent = randomizeAllNews() ? '분야별 랜덤' : '맞춤 추천순';
+  }
+  prioritizePanels(myTags);
+  loadCommute();
   if (signedIn) { drawTags(); drawProfile(); }
   let filtered;
   try {
@@ -234,7 +265,7 @@ async function drawAll() {
   }
   let totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   if (currentPage > totalPages) currentPage = 1;
-  drawNewsList(filtered);
+  drawNewsList(filtered, animate);
   drawPagination(filtered.length);
 }
 
@@ -265,7 +296,7 @@ async function toggleScrap(id) {
   try {
     await requestApi('/api/me/scraps/' + id, scraps.includes(id) ? 'DELETE' : 'PUT');
     scraps = await requestApi('/api/me/scraps');
-    drawAll();
+    drawAll(false);
   } catch (err) { showError(err); }
   finally { saving = false; }
 }
@@ -274,7 +305,7 @@ async function toggleScrap(id) {
 function openTagSetting() {
   if (matchMedia("(max-width: 960px)").matches) return chooseInterests();
   openTagPicker(true);
-  document.getElementById("tagPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+  document.getElementById("tagPanel").scrollIntoView({ block: "start" });
 }
 function goPick() {
   if (!myTags.length) return chooseInterests();
@@ -284,32 +315,34 @@ function goPick() {
   openTagSetting();
 }
 
-// 출퇴근 핫이슈: 최근 기사 중 금방 읽을 수 있는 짧은 기사 4개 (글자 수는 보여주지 않음)
-function commuteText() {
-  const hour = new Date().getHours();
-  if (hour >= 6 && hour < 9) return ['출근길 핫이슈', '이동하면서 금방 읽는 기사'];
-  if (hour >= 18 && hour < 21) return ['퇴근길 핫이슈', '이동하면서 금방 읽는 기사'];
-  return ['출퇴근 핫이슈', '짧게 읽기 좋은 기사'];
-}
-async function loadCommute() {
-  const box = document.getElementById('commuteBox');
-  try {
-    const rows = await requestApi('/api/commute-news');
-    box.hidden = !rows.length;
-    const [title, sub] = commuteText();
-    document.getElementById('commuteTitle').textContent = title;
-    document.getElementById('commuteSub').textContent = sub;
-    document.getElementById('commuteList').innerHTML = rows.map(a =>
-      `<li class="suggest-card">` +
-      `<span class="suggest-ring"><span class="suggest-avatar" style="--cat:${catColor(a.category)}">${cleanText(Array.from(a.source || '?')[0])}</span></span>` +
-      `<p class="suggest-title">${cleanText(a.title)}</p>` +
-      `<p class="suggest-src">${cleanText(a.source)}</p>` +
-      `<a class="suggest-btn" href="detail.html?id=${a.id}">보기</a></li>`).join('');
-  } catch (err) { box.hidden = true; }
+function categoryNews() {
+  return newsList.filter(a => currentCategory === '전체' || a.category === currentCategory);
 }
 
-function changeCategory(category, clickedBtn) {
+function loadCommute() {
+  const list = categoryNews();
+  const cutoff = Date.now() - 86400000;
+  const recent = list.filter(a => Date.parse(a.publishedAt.replace(' ', 'T') + '+09:00') >= cutoff);
+  const rows = (recent.length ? recent : list.slice(0, 50))
+    .sort((a,b) => countMatch(b) - countMatch(a) || b.views - a.views).slice(0,4);
+  el('commuteSub').textContent = [currentCategory, myTags.length ? '관심 태그 우선' : '', recent.length ? '최근 24시간' : '최근 기사'].filter(Boolean).join(' · ');
+  el('routeLabel').textContent = currentCategory + ' · ' + (myTags.length ? '내 관심 태그' : '최신 뉴스');
+  if (!rows.length) {
+    el('commuteList').innerHTML = '<li class="sub-text">아직 등록된 기사가 없습니다.</li>';
+    return;
+  }
+  document.getElementById('commuteList').innerHTML = rows.map(a =>
+    `<li class="suggest-card" style="--cat:${catColor(a.category)}">` +
+    `<span class="suggest-ring"><span class="suggest-avatar" style="--cat:${catColor(a.category)}">${cleanText(Array.from(a.source || '?')[0])}</span></span>` +
+    `<p class="suggest-title">${cleanText(a.title)}</p>` +
+    (a.tags.length ? '<div class="headline-tags">' + tagBadges(a.tags) + '</div>' : '') +
+    `<p class="suggest-src">${cleanText(a.source)}</p>` +
+    `<a class="suggest-btn" aria-label="${cleanText(a.title)}" href="detail.html?id=${a.id}">보기</a></li>`).join('');
+}
+
+function selectCategory(category, clickedBtn) {
   currentCategory = category;
+  setCategory(category);
   currentPage = 1;
   let btns = document.querySelectorAll(".story-btn");
   for (let i = 0; i < btns.length; i++) {
@@ -318,16 +351,21 @@ function changeCategory(category, clickedBtn) {
   }
   clickedBtn.classList.add("active");
   clickedBtn.setAttribute("aria-pressed", "true");
+}
+
+function changeCategory(category, clickedBtn) {
+  selectCategory(category, clickedBtn);
   drawAll();
 }
 
 function movePage(page) {
   currentPage = page;
   drawAll();
-  window.scrollTo(0, 0);
+  el('feedHeading').scrollIntoView({block:'start'});
 }
 
 function setFeed(mode) {
+  currentPage = 1;
   feedMode = mode;
   document.getElementById("menuAll").classList.toggle("active", mode === "all");
   document.getElementById("menuRecommend").classList.toggle("active", mode === "recommended");
@@ -360,6 +398,12 @@ for (const [id, mode] of Object.entries({menuAll: "all", menuRecommend: "recomme
     document.getElementById('mainMenu').classList.remove('open');
     document.getElementById('mobileMenu').setAttribute('aria-expanded', 'false');
     if (mode === 'recommended' && !myTags.length) return chooseInterests();
+    if (mode === "all" && signedIn) {
+      if (currentCategory !== '전체') selectCategory('전체', document.querySelector('.story-btn'));
+      searchWord = el('searchInput').value = '';
+      categoryRounds.length = 0;
+      el('sortMode').value = 'match';
+    }
     setFeed(mode);
   };
 }
@@ -384,7 +428,6 @@ async function refreshNews(initial = false) {
   if (initial && new URLSearchParams(location.search).get('view') === 'scraps') setFeed('scraps');
   else if (initial && myTags.length) setFeed('recommended');
   else drawAll();
-  loadCommute();   // 새 기사가 들어오면 출퇴근 핫이슈도 다시 고름
 }
 function chooseInterests() {
   const dialog = document.getElementById('welcome');
@@ -437,12 +480,12 @@ async function showPublicNews() {
   const first = document.querySelector('#sortMode option[value="match"]');
   first.value = 'mix';
   first.textContent = '분야별 최신';
-  loadCommute();
   newsList = await requestApi('/api/news');
   drawAll();
 }
 
 function onAuthenticated(me, signup) {
+  if (el("metroDialog").open) el("metroDialog").close();
   document.getElementById('guestRail').hidden = true;
   const first = document.querySelector('#sortMode option');
   first.value = 'match';
@@ -459,16 +502,29 @@ function onAuthenticated(me, signup) {
   init(me, signup);
 }
 
+function updateEdition() {
+  el('editionDate').textContent = new Date().toLocaleDateString('ko-KR', {
+    year:'numeric', month:'long', day:'numeric', weekday:'long'
+  });
+}
+
 async function init(account, newMember = false) {
   try {
     const me = await setupUser(account);
-    document.getElementById('editionDate').textContent = new Date().toLocaleDateString('ko-KR', {
-      year:'numeric', month:'long', day:'numeric', weekday:'long'
-    });
+    updateEdition();
     setupExtras(me);
-    if (!me) return await showPublicNews();
-    setupProfile(me);
-    await refreshNews(true);
+    currentCategory = selectedCategory;
+    for (const button of document.querySelectorAll('.story-btn')) {
+      const active = button.lastChild.textContent.trim() === currentCategory;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', active);
+    }
+    if (me) {
+      setupProfile(me);
+      await refreshNews(true);
+    } else await showPublicNews();
+    if (location.hash === '#metro') openMetro();
+    if (!me) return;
     if (newMember || new URLSearchParams(location.search).has('welcome')) {
       history.replaceState(null, '', location.pathname);
       if (!myTags.length) chooseInterests();
@@ -476,3 +532,43 @@ async function init(account, newMember = false) {
   } catch (err) { showError(err); }
 }
 init();
+
+// 같은 출처의 팝업과 현재 화면의 뉴스·태그를 공유한다.
+function metroData() {
+  return {rows: categoryNews(), tags: myTags, options: tagList, saved: scraps, user: currentUser};
+}
+function openMetro() {
+  el('metroTitle').textContent = 'MEWS 뉴스 노선도 · ' + currentCategory;
+  el('metroFrame').src = 'metro.html';
+  el('metroDialog').showModal();
+}
+el('metroOpen').onclick = openMetro;
+el('metroClose').onclick = () => el('metroDialog').close();
+el('metroDialog').onclose = () => {
+  el('metroFrame').removeAttribute('src');
+  if (location.hash === '#metro') history.replaceState(null, '', location.pathname + location.search);
+};
+function updateMetroUser(tags, saved) {
+  scraps = saved;
+  if (myTags.join('|') !== tags.join('|')) {
+    myTags = tags;
+    setFeed(tags.length ? 'recommended' : 'all');
+    loadAd();
+  } else drawAll();
+}
+
+// 검색어, 정렬, 현재 페이지를 유지하면서 새 기사를 적용한다.
+let checkingNews = false;
+async function checkNews() {
+  if (checkingNews || document.hidden || el('metroDialog').open) return;
+  checkingNews = true;
+  try {
+    const rows = await requestApi('/api/news');
+    newsList = rows;
+    await drawAll(false);
+    updateEdition();
+  } catch (err) { /* 연결이 복구되면 다음 확인 때 갱신 */ }
+  finally { checkingNews = false; }
+}
+setInterval(checkNews, 60000);
+document.addEventListener('visibilitychange', checkNews);

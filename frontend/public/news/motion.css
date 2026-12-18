@@ -1,0 +1,66 @@
+/* 전환 효과는 사용자 기기의 동작 설정을 따른다. */
+@keyframes mews-enter {
+  from { opacity:0; translate:0 8px; }
+  to { opacity:1; translate:0; }
+}
+@keyframes mews-pop {
+  from { opacity:0; scale:.96; }
+  to { opacity:1; scale:1; }
+}
+@keyframes mews-bookmark {
+  50% { scale:1.3; rotate:-8deg; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  html { scroll-behavior:smooth; }
+  :is(button,a,input,select,textarea,summary,[role=button]),
+  .story-circle,.feed-tile,.suggest-card,.extra-sidebar > section,.news-table tr,
+  .panel-toggle::after,.panel-toggle svg,#metroOpen span,.extra-list li {
+    transition:background-color .18s, color .18s, border-color .18s, box-shadow .18s,
+      opacity .18s, scale .18s, translate .18s, rotate .22s, filter .18s;
+  }
+  :is(button,a,summary,[role=button]):not(:disabled):active { scale:.96; filter:brightness(.93); }
+  :is(input,textarea,select):focus { box-shadow:0 0 0 4px #6d4ac61a; border-color:#6d4ac6; }
+  :is(button,a,summary):focus-visible { box-shadow:0 0 0 4px #6d4ac632; }
+  .panel-content { transition:grid-template-rows .28s ease, opacity .22s; }
+  .panel-toggle[aria-expanded=false] svg { scale:.85; }
+  dialog { transition:opacity .2s,scale .2s,display .2s allow-discrete,overlay .2s allow-discrete; }
+  dialog:not([open]) { opacity:0; scale:.97; }
+  dialog::backdrop { transition:opacity .2s,display .2s allow-discrete,overlay .2s allow-discrete; }
+  dialog:not([open])::backdrop { opacity:0; }
+  @starting-style {
+    dialog[open] { opacity:0; scale:.97; }
+    dialog[open]::backdrop { opacity:0; }
+  }
+  :is(#protectedMain,#profile,#newsFeed,#mainMenu.open,#tagPicker,#zodiacPicker,
+    #stockResults,#busResults > *,#stockList li,#rateList li,#aiSummary,#crawlAd,
+    #authDialog form,.metro-panel,.metro-brief,.metro-card,.metro-toast,.metro-picker,
+    #detailBox,#prevNextBox a,.related-card,#root > *,[role=status]:not(:empty)) {
+    animation:mews-enter .24s ease-out;
+  }
+  .feed-change :is(.feed-tile,tr,.empty-box) { animation:mews-enter .26s ease-out backwards; }
+  .feed-change :is(.feed-tile,tr):nth-child(n+4) { animation-delay:.04s; }
+  .feed-change :is(.feed-tile,tr):nth-child(n+7) { animation-delay:.08s; }
+  .feed-change :is(.feed-tile,tr):nth-child(n+10) { animation-delay:.12s; }
+  :is(.keyword-btn.selected,.page-btn.active,.metro-chip.on,.story-btn.active .story-circle) { animation:mews-pop .24s ease-out; }
+  .feed-mark.saved svg,.scrap-btn.saved { animation:mews-bookmark .3s ease-out; }
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  :is(button:not(:disabled),a,summary,[role=button]):hover { filter:brightness(.96); }
+  :is(.btn-gray,.btn-blue,.profile-btn,.keyword-btn,.page-btn,.menu-link,.metro-chip,.related-card,.prev-next-btn):hover { translate:0 -2px; }
+  :is(.feed-tile,.suggest-card):hover { translate:0 -3px; box-shadow:0 7px 14px #191f2820; }
+  .extra-sidebar > section:hover { border-color:color-mix(in srgb,var(--tint) 32%,white); }
+  .story-btn:hover .story-circle { scale:.94; }
+  .extra-list li:hover,.news-table tr:hover { background-color:#6d4ac60b; }
+  #metroOpen:hover span:last-child { translate:5px 0; }
+  #metroOpen:hover .route-symbol { scale:1.1; }
+  .panel-toggle:hover svg { rotate:-10deg; }
+}
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
+}
+
+@media (prefers-reduced-motion:no-preference) {
+  #summaryResult li { animation:mews-enter .22s ease-out backwards; }
+  #summaryResult li:nth-child(n+3) { animation-delay:.06s; }
+  #summaryResult li:nth-child(n+5) { animation-delay:.12s; }
+}

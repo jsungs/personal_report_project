@@ -22,11 +22,15 @@ function showError(err) {
   document.getElementById('statusText').textContent = err.message;
 }
 let signedIn = false;
-let isAdmin = false;   // 관리자에게만 기사 태그를 보여줌
+// 카테고리별 색 (category-colors.md 기준, 값은 style.css의 CSS 변수)
+const CATEGORY_COLORS = {
+  "정치": "var(--category-politics)", "경제": "var(--category-economy)",
+  "사회": "var(--category-society)", "문화": "var(--category-culture)",
+};
+function catColor(category) { return CATEGORY_COLORS[category] || "#64748b"; }
 
-// 기사에 붙은 태그(최대 3개)를 작은 배지로. 관리자가 아니면 빈 글자
 function tagBadges(tags) {
-  if (!isAdmin || !tags || !tags.length) return '';
+  if (!tags?.length) return '';
   return tags.map(t => '<span class="badge-tag">#' + cleanText(t) + '</span>').join('');
 }
 async function setupUser(account) {
@@ -45,7 +49,6 @@ async function setupUser(account) {
   const logout = document.getElementById('menuLogin');
   logout.textContent = '로그아웃';
   logout.href = '/';
-  isAdmin = !!me.is_admin;
   document.getElementById('userName').textContent = me.username + '님';
   document.getElementById('menuAdmin').hidden = !me.is_admin;
   document.getElementById('menuLogin').onclick = async function (e) {
@@ -68,7 +71,7 @@ function openAuth(mode) {
   dialog.id = 'authDialog';
   dialog.setAttribute('aria-labelledby', 'authTitle');
   dialog.innerHTML = `
-    <div class="auth-top"><strong>MyNews.</strong><button type="button" aria-label="닫기">×</button></div>
+    <div class="auth-top"><strong>MEWS.</strong><button type="button" aria-label="닫기">×</button></div>
     <h2 id="authTitle"></h2>
     <p id="authHint"></p>
     <form>
