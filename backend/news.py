@@ -1,8 +1,10 @@
 # 메인 화면(공통 태그 맞춤 뉴스)에서 사용하는 DB와 API
-from fastapi import HTTPException, Request
-from pydantic import BaseModel
+from fastapi import HTTPException, Query, Request
+from pydantic import BaseModel, Field
+from datetime import datetime
+from recommend import MODEL, rank, recommended_items, weights_for
 
-from uuid import uuid4
+from uuid import UUID, uuid4
 from typing import Literal
 from db import transaction, query_all, query_one, execute
 from auth import hash_password
@@ -27,6 +29,38 @@ def prepare_db():
     execute('ALTER TABLE articles MODIFY source VARCHAR(100) NOT NULL')
     # 구버전의 articles.tag_code는 tags.code를 참조할 수 있어 기존 스키마는 보존한다.
     execute('CREATE TABLE IF NOT EXISTS user_scraps (user_id INT NOT NULL, article_id INT NOT NULL, PRIMARY KEY(user_id, article_id), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE)')
+
+    execute('ALTER TABLE user_scraps ADD COLUMN IF NOT EXISTS saved_at DATETIME(6) DEFAULT NULL')
+    execute('''CREATE TABLE IF NOT EXISTS user_reads (
+        user_id INT NOT NULL, article_id INT NOT NULL, read_at DATETIME(6) NOT NULL,
+        PRIMARY KEY (user_id, article_id), INDEX (user_id, read_at),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE
+    )''')
+
+    execute('ALTER TABLE user_reads ADD COLUMN IF NOT EXISTS read_count INT NOT NULL DEFAULT 1')
+    execute('ALTER TABLE user_reads ADD COLUMN IF NOT EXISTS seconds_read INT NOT NULL DEFAULT 0')
+    execute('''CREATE TABLE IF NOT EXISTS user_categories (
+        user_id INT NOT NULL,
+        category VARCHAR(20) NOT NULL,
+        strength DOUBLE NOT NULL DEFAULT 1,
+        selected_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id, category),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )''')
+    execute('''CREATE TABLE IF NOT EXISTS recommendation_events (
+        user_id INT NOT NULL,
+        article_id INT NOT NULL,
+        page_id CHAR(36) NOT NULL,
+        model VARCHAR(40) NOT NULL,
+        position INT NOT NULL,
+        clicked TINYINT NOT NULL DEFAULT 0,
+        shown_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id, page_id, article_id),
+        INDEX (user_id, shown_at),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE
+    )''')
 
     # 공통 태그
     execute('''CREATE TABLE IF NOT EXISTS news_tags (
@@ -121,6 +155,21 @@ class CategoryData(BaseModel):
     category: str
 
 
+class Reading(BaseModel):
+    seconds: int = Field(ge=1, le=90)
+
+
+class Impression(BaseModel):
+    id: int
+    position: int = Field(ge=1, le=NEWS_LIMIT)
+    clicked: bool = False
+
+
+class Impressions(BaseModel):
+    page: UUID
+    items: list[Impression] = Field(min_length=1, max_length=20)
+
+
 def get_user_tags(user_id):
     rows = query_all(
         'SELECT nt.name FROM user_tags ut JOIN news_tags nt ON nt.id = ut.tag_id '
@@ -137,30 +186,103 @@ def register_news(app, get_login_user, get_admin_user):
                          'ORDER BY a.published_at DESC, a.id DESC LIMIT %s', (NEWS_LIMIT,))
         return [article_info(a) for a in rows]
 
+    def personalized(uid):
+        rows = query_all(SELECT_ARTICLES + 'WHERE a.is_demo=0 GROUP BY a.id '
+                         'ORDER BY a.published_at DESC, a.id DESC LIMIT %s', (NEWS_LIMIT,))
+        items = [dict(article_info(a), published=a['published_at']) for a in rows]
+        history = query_all('''
+            SELECT h.article_id, a.category, COALESCE(r.read_count,0) AS `reads`,
+                   COALESCE(r.seconds_read,0) AS seconds, s.article_id IS NOT NULL AS saved,
+                   GREATEST(0,COALESCE(TIMESTAMPDIFF(HOUR,r.read_at,NOW()),0))/24e0 AS read_days,
+                   GREATEST(0,COALESCE(TIMESTAMPDIFF(HOUR,s.saved_at,NOW()),0))/24e0 AS save_days,
+                   (SELECT GROUP_CONCAT(n.name SEPARATOR '|') FROM article_tags t
+                    JOIN news_tags n ON n.id=t.tag_id AND n.is_active=1
+                    WHERE t.article_id=a.id) AS tags
+            FROM (SELECT article_id FROM user_reads WHERE user_id=%s
+                  UNION SELECT article_id FROM user_scraps WHERE user_id=%s) h
+            JOIN articles a ON a.id=h.article_id AND a.is_demo=0
+            LEFT JOIN user_reads r ON r.user_id=%s AND r.article_id=h.article_id
+            LEFT JOIN user_scraps s ON s.user_id=%s AND s.article_id=h.article_id
+            ORDER BY GREATEST(COALESCE(r.read_at,0),COALESCE(s.saved_at,0)) DESC LIMIT 120
+        ''', (uid, uid, uid, uid))
+        choices = query_all('''SELECT category, strength * POW(0.5,TIMESTAMPDIFF(HOUR,selected_at,NOW())/168)
+                               AS strength FROM user_categories WHERE user_id=%s''', (uid,))
+        rank(items, get_user_tags(uid), history, choices, datetime.now())
+        return items
+
+    @app.get('/api/news/personalized')
+    def personal_feed(request: Request):
+        return personalized(get_login_user(request)['id'])
+
     @app.get('/api/news/recommended')
     def recommended(request: Request, category: str = '', q: str = '',
                     sort: Literal['match', 'date', 'views'] = 'match', board: bool = False):
-        user = get_login_user(request)
-        order = {'match': 'matches.hits DESC, ', 'views': 'a.views DESC, ', 'date': ''}[sort]
-        sql = SELECT_ARTICLES + '''
-            JOIN (
-                SELECT t.article_id, COUNT(*) AS hits
-                FROM user_tags u JOIN news_tags n ON n.id=u.tag_id AND n.is_active=1
-                JOIN article_tags t ON t.tag_id=u.tag_id
-                WHERE u.user_id=%s GROUP BY t.article_id
-            ) matches ON matches.article_id=a.id
-            WHERE a.is_demo=0
-        '''
-        params = [user['id']]
+        uid = get_login_user(request)['id']
+        items = personalized(uid)
         if category:
-            sql += ' AND a.category=%s'
-            params.append(category)
-        if q.strip():
-            sql += " AND (LOCATE(%s,a.title)>0 OR LOCATE(%s,COALESCE(NULLIF(a.description,''),LEFT(a.body,160)))>0)"
-            params.extend([q.strip(), q.strip()])
-        sql += ' GROUP BY a.id, matches.hits ORDER BY ' + order + 'a.published_at DESC, a.id DESC LIMIT %s'
-        params.append(NEWS_LIMIT if board else 9)
-        return [article_info(row) for row in query_all(sql, tuple(params))]
+            tags = set(get_user_tags(uid))
+            items = [a for a in items if tags.intersection(a['tags'])]
+        term = q.strip().casefold()
+        rows = recommended_items([a for a in items if (not category or a['category'] == category)
+                                  and term in (a['title'] + ' ' + a['summary']).casefold()], NEWS_LIMIT)
+        if sort != 'match':
+            rows.sort(key=lambda a: (a['views'] if sort == 'views' else 0, a['publishedAt'], a['id']), reverse=True)
+        return rows if board else rows[:9]
+
+    @app.post('/api/me/category')
+    def select_category(data: CategoryData, request: Request):
+        uid = get_login_user(request)['id']
+        if data.category not in CATEGORIES:
+            raise HTTPException(400, '분야를 확인하세요.')
+        execute('''INSERT INTO user_categories (user_id,category) VALUES (%s,%s)
+                   ON DUPLICATE KEY UPDATE strength=LEAST(3,1+strength*POW(0.5,TIMESTAMPDIFF(HOUR,selected_at,NOW())/168)),
+                   selected_at=NOW()''', (uid, data.category))
+        return {'ok': True}
+
+    @app.post('/api/me/reading/{article_id}')
+    def reading(article_id: int, data: Reading, request: Request):
+        uid = get_login_user(request)['id']
+        execute('''UPDATE user_reads SET seconds_read=LEAST(90,seconds_read+%s)
+                   WHERE user_id=%s AND article_id=%s''', (data.seconds, uid, article_id))
+        return {'ok': True}
+
+    @app.post('/api/me/impressions')
+    def impressions(data: Impressions, request: Request):
+        uid = get_login_user(request)['id']
+        with transaction() as cur:
+            for item in data.items:
+                cur.execute('''INSERT INTO recommendation_events
+                               (user_id,article_id,page_id,model,position,clicked)
+                               SELECT %s,id,%s,%s,%s,%s FROM articles WHERE id=%s AND is_demo=0
+                               ON DUPLICATE KEY UPDATE clicked=GREATEST(clicked,VALUES(clicked))''',
+                            (uid, str(data.page), MODEL, item.position, item.clicked, item.id))
+        return {'ok': True}
+
+    @app.get('/api/me/reading-distribution')
+    def reading_distribution(request: Request):
+        uid = get_login_user(request)['id']
+        counts = query_all('''SELECT a.category, SUM(r.read_count) AS hits
+                              FROM user_reads r JOIN articles a ON a.id=r.article_id
+                              WHERE r.user_id=%s AND a.is_demo=0
+                              GROUP BY a.category''', (uid,))
+        totals = {row['category']: int(row['hits']) for row in counts}
+        return {category: totals.get(category, 0) for category in CATEGORIES}
+
+    @app.get('/api/me/recommendation-stats')
+    def stats(request: Request):
+        uid = get_login_user(request)['id']
+        totals = query_one('''SELECT COUNT(*) AS impressions, COALESCE(SUM(clicked),0) AS clicks
+                              FROM recommendation_events WHERE user_id=%s AND model=%s
+                              AND shown_at >= NOW() - INTERVAL 30 DAY''', (uid, MODEL))
+        return dict(totals, model=MODEL, weights=weights_for(get_user_tags(uid)))
+
+    @app.get('/api/news/hot')
+    def hot_news():
+        # No user, tag, category or feed-size filter.
+        rows = query_all(SELECT_ARTICLES + '''
+            WHERE a.is_demo=0
+            GROUP BY a.id ORDER BY a.views DESC, a.published_at DESC, a.id DESC LIMIT 5''')
+        return [article_info(a) for a in rows]
 
     @app.get('/api/admin/tags')
     def admin_tags(request: Request):
@@ -201,21 +323,7 @@ def register_news(app, get_login_user, get_admin_user):
 
     @app.get('/api/commute-news')
     def commute_news():
-        """출퇴근 핫이슈: 최근 24시간 기사 중 본문이 짧아 금방 읽는 기사 4개
-        (본문 200자 미만은 사진·알림 기사일 수 있어서 뺌. 글자 수는 화면에 보내지 않음)
-        본문을 못 긁어와서 RSS 요약을 본문 대신 저장한 기사는 실제로 짧은 기사가 아니므로 뺌"""
-        real_body = 'is_demo=0 AND body_length >= 200 AND (description IS NULL OR body <> description)'
-        rows = query_all(
-            'SELECT id, title, source, category FROM articles '
-            f'WHERE {real_body} AND published_at >= NOW() - INTERVAL 1 DAY '
-            'ORDER BY body_length ASC, id DESC LIMIT 4')
-        if not rows:   # 최근 24시간 기사가 없으면 최신 50개 중에서 고름
-            rows = query_all(
-                'SELECT * FROM (SELECT id, title, source, category, body_length FROM articles '
-                f'WHERE {real_body} ORDER BY published_at DESC LIMIT 50) recent '
-                'ORDER BY body_length ASC, id DESC LIMIT 4')
-        return [{'id': r['id'], 'title': article_text(r['title']), 'category': r['category'],
-                 'source': SOURCE_NAMES.get(r['source'], r['source'])} for r in rows]
+        return hot_news()[:4]
 
     @app.get('/api/news/previews')
     def news_previews(ids: str, request: Request):
@@ -235,7 +343,7 @@ def register_news(app, get_login_user, get_admin_user):
                  'minutes': min(10, max(1, -(-r['length'] // 500)))} for r in rows]
 
     @app.get('/api/news/{article_id}')
-    def news_detail(article_id: int):
+    def news_detail(article_id: int, request: Request):
         a = query_one(SELECT_ARTICLES + 'WHERE a.id=%s AND a.is_demo=0 GROUP BY a.id', (article_id,))
         if not a:
             raise HTTPException(404, '기사를 찾을 수 없습니다.')
@@ -245,6 +353,11 @@ def register_news(app, get_login_user, get_admin_user):
         result['views'] += 1
         result['content'] = article_text(extra['body'])
         result['aiSummary'] = brief_summary(extra['summary'], result['content'])
+        user_id = request.session.get('user_id')
+        if user_id:
+            execute('''INSERT INTO user_reads (user_id, article_id, read_at)
+                       SELECT id, %s, NOW(6) FROM users WHERE id=%s
+                       ON DUPLICATE KEY UPDATE read_at=NOW(6), read_count=read_count+1''', (article_id, user_id))
         return result
 
     # ---------- 공통 태그 ----------
@@ -283,6 +396,24 @@ def register_news(app, get_login_user, get_admin_user):
 
     # ---------- 스크랩 ----------
 
+    @app.get('/api/me/activity')
+    def recent_activity(request: Request):
+        uid = get_login_user(request)['id']
+        fields = 'SELECT a.id, a.title, a.source, a.category FROM articles a '
+        activity = {
+            'reads': query_all(fields + 'JOIN user_reads r ON r.article_id=a.id '
+                               'WHERE r.user_id=%s AND a.is_demo=0 '
+                               'ORDER BY r.read_at DESC, a.id DESC LIMIT 3', (uid,)),
+            'scraps': query_all(fields + 'JOIN user_scraps s ON s.article_id=a.id '
+                                'WHERE s.user_id=%s AND a.is_demo=0 '
+                                'ORDER BY s.saved_at DESC, a.published_at DESC, a.id DESC LIMIT 3', (uid,)),
+        }
+        for articles in activity.values():
+            for row in articles:
+                row['title'] = article_text(row['title'])
+                row['source'] = SOURCE_NAMES.get(row['source'], row['source'])
+        return activity
+
     @app.get('/api/me/scraps/articles')
     def saved_articles(request: Request):
         user = get_login_user(request)
@@ -301,7 +432,7 @@ def register_news(app, get_login_user, get_admin_user):
         user = get_login_user(request)
         if not query_one('SELECT id FROM articles WHERE id=%s AND is_demo=0', (article_id,)):
             raise HTTPException(404, '기사를 찾을 수 없습니다.')
-        execute('INSERT IGNORE INTO user_scraps (user_id,article_id) VALUES (%s,%s)', (user['id'], article_id))
+        execute('INSERT IGNORE INTO user_scraps (user_id,article_id,saved_at) VALUES (%s,%s,NOW(6))', (user['id'], article_id))
         return {'ok': True}
 
     @app.delete('/api/me/scraps/{article_id}')
@@ -326,10 +457,35 @@ def register_news(app, get_login_user, get_admin_user):
         }
 
     @app.get('/api/admin/articles')
-    def admin_articles(request: Request):
+    def admin_articles(request: Request, page: int = Query(1, ge=1),
+                       category: str = '', q: str = Query('', max_length=300)):
         get_admin_user(request)
-        rows = query_all(SELECT_ARTICLES + 'WHERE a.is_demo=0 GROUP BY a.id ORDER BY a.id DESC LIMIT %s', (NEWS_LIMIT,))
-        return [article_info(a) for a in rows]
+        if category and category not in CATEGORIES:
+            raise HTTPException(400, '카테고리를 확인하세요.')
+        where = ' FROM articles WHERE is_demo=0'
+        params = []
+        if category:
+            where += ' AND category=%s'
+            params.append(category)
+        if q.strip():
+            where += ' AND LOCATE(%s, title)>0'
+            params.append(q.strip())
+
+        # 수집 중에도 개수와 목록은 같은 시점의 데이터를 사용한다.
+        size = 30
+        with transaction() as cur:
+            cur.execute('SELECT COUNT(*) AS n' + where, tuple(params))
+            total = cur.fetchone()['n']
+            pages = max(1, (total + size - 1) // size)
+            page = min(page, pages)
+            cur.execute('SELECT id,title,category,source,views,published_at AS publishedAt' + where +
+                        ' ORDER BY published_at DESC,id DESC LIMIT %s OFFSET %s',
+                        (*params, size, (page - 1) * size))
+            rows = cur.fetchall()
+        for row in rows:
+            row['title'] = article_text(row['title'])
+            row['source'] = SOURCE_NAMES.get(row['source'], row['source'])
+        return {'items': rows, 'page': page, 'pages': pages, 'total': total}
 
     @app.put('/api/admin/articles/{article_id}')
     def edit_article(article_id: int, data: CategoryData, request: Request):

@@ -1,4 +1,5 @@
 import TagManager from './TagManager.jsx'
+import AdminArticles from './AdminArticles.jsx'
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 
@@ -64,17 +65,40 @@ export default function AdminPage({ me }) {
   const [newPw, setNewPw] = useState('')
   const [newAdmin, setNewAdmin] = useState(false)
   const [stats, setStats] = useState({})
-  const [articles, setArticles] = useState([])
-  const [search, setSearch] = useState('')
+  const [revision, setRevision] = useState(0)
   const [crawlStatus, setCrawlStatus] = useState(null)
 
   function load() {
     api('/api/admin/users').then(setUsers).catch((err) => setMessage(err.message))
-    api('/api/admin/stats').then(setStats).catch((err) => setMessage(err.message))
-    api('/api/admin/articles').then(setArticles).catch((err) => setMessage(err.message))
+    setRevision(value => value + 1)
   }
 
   useEffect(load, [])
+  useEffect(() => {
+    let disposed = false
+    async function updateStats() {
+      if (document.hidden) return
+      try {
+        const next = await api('/api/admin/stats')
+        if (!disposed) setStats(next)
+      } catch (err) {
+        if (!disposed) setMessage(err.message)
+      }
+    }
+    updateStats()
+    const timer = setInterval(updateStats, 30000)
+    document.addEventListener('visibilitychange', updateStats)
+    return () => {
+      disposed = true
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', updateStats)
+    }
+  }, [revision])
+  useEffect(() => {
+    if (!message) return
+    const timer = setTimeout(() => setMessage(''), 4500)
+    return () => clearTimeout(timer)
+  }, [message])
   useEffect(() => {
     let wasRunning = false
     async function checkCrawl() {
@@ -128,14 +152,25 @@ export default function AdminPage({ me }) {
 
   return (
     <main className="admin">
-      <h2>데이터베이스 관리</h2>
-      <div className="card" style={{padding: 16, marginBottom: 18}}>
-        사용자 {stats.users ?? '-'}명 · 기사 {stats.articles ?? '-'}건 · 북마크 {stats.user_scraps ?? '-'}건 · 관심 태그 설정 {stats.tag_users ?? '-'}명 · 태그 없는 기사 {stats.untagged ?? '-'}건
+      <div className="admin-heading">
+        <h1>관리자 모드</h1>
+        <nav aria-label="관리 바로가기">
+          <a href="#tags">관심 태그</a><a href="#members">사용자</a><a href="#articles">기사</a>
+        </nav>
       </div>
+      <dl className="admin-stats">
+        {[
+          ['users','사용자','명'], ['articles','기사','건'], ['user_scraps','북마크','건'],
+          ['tag_users','관심 태그 설정','명'], ['untagged','태그 없는 기사','건']
+        ].map(([key, label, unit]) => (
+          <div key={key} className="card"><dt>{label}</dt>
+            <dd>{stats[key]?.toLocaleString('ko-KR') ?? '–'}<small>{unit}</small></dd>
+          </div>
+        ))}
+      </dl>
+      {message && <p role="status" className="admin-notice">{message}</p>}
       <TagManager />
-      <h2>사용자 관리</h2>
-      {message && <p className="message">{message}</p>}
-
+      <h2 id="members">사용자 관리</h2>
       <div className="table-wrap card">
         <table className="admin-table">
           <thead>
@@ -144,7 +179,7 @@ export default function AdminPage({ me }) {
               <th>아이디</th>
               <th>새 비밀번호</th>
               <th>관리자</th>
-              <th></th>
+              <th>관리</th>
             </tr>
           </thead>
           <tbody>
@@ -167,23 +202,12 @@ export default function AdminPage({ me }) {
           추가
         </button>
       </form>
-      <h2 style={{marginTop: 30}}>기사 관리</h2>
-      <div className="card" style={{padding: 16, margin: '12px 0'}}>
-        <button className="btn primary" disabled={crawlStatus?.running} onClick={startCrawl}>기사 수집 시작</button>
-        <button className="btn outline" onClick={load} style={{marginLeft: 8}}>새로고침</button>
+      <h2 id="articles">기사 관리</h2>
+      <div className="card crawl-tools">
+        <button className="btn primary" disabled={crawlStatus?.running} onClick={startCrawl}>{crawlStatus?.running ? '수집 중…' : '기사 수집 시작'}</button>
         <p>{crawlStatus?.message || '대기 중'} {crawlStatus?.total ? `(${crawlStatus.done}/${crawlStatus.total})` : ''}</p>
       </div>
-      <input placeholder="기사 제목 검색" value={search} onChange={e => setSearch(e.target.value)} style={{margin: '12px 0'}} />
-      <div className="table-wrap card">
-        <table className="admin-table article-table">
-          <thead><tr><th>번호</th><th className="col-title">제목</th><th className="col-source">출처</th><th>분류</th><th>조회수</th><th>관리</th></tr></thead>
-          <tbody>{articles.filter(a => a.title.includes(search)).map(a => <tr key={a.id}>
-            <td>{a.id}</td><td className="col-title"><a href={'/news/detail.html?id=' + a.id}>{a.title}</a></td><td className="col-source">{a.source}</td>
-            <td>{a.category}</td>
-            <td>{a.views}</td><td><button className="btn ghost small" onClick={() => removeArticle(a.id)}>삭제</button></td>
-          </tr>)}</tbody>
-        </table>
-      </div>
+      <AdminArticles revision={revision} running={!!crawlStatus?.running} onRemove={removeArticle} />
     </main>
   )
 }

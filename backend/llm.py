@@ -185,7 +185,7 @@ def translate_to_korean(text, sign_name=""):
     prompt = (f"다음 영어 별자리 운세를 자연스러운 한국어 존댓말로 번역하세요.{sign_rule} "
               f"설명 없이 번역문만 쓰세요.\n\n영어:\n{text[:2000]}\n\n한국어:")
     for temperature in (0, 0.3):   # 한국어가 아니면 한 번 더 시도
-        response = client.with_options(timeout=120).chat.completions.create(
+        response = client.with_options(timeout=3, max_retries=0).chat.completions.create(
             model=LLM_MODEL,
             messages=[
                 {"role": "system", "content": "당신은 영한 번역가입니다. 항상 한국어로만 답합니다."},

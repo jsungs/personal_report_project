@@ -88,6 +88,7 @@ def user_info(user):
         "id": user["id"],
         "username": user["username"],
         "is_admin": bool(user["is_admin"]),
+        "zodiac": user.get("zodiac"),
     }
 
 
@@ -209,6 +210,15 @@ def article_summary(article_id: int):
 
 
 # ---------- 관심종목 ----------
+
+@app.get("/api/stocks")
+def stock_list(request: Request):
+    get_login_user(request)
+    data = stocks.load_stocks()
+    if data is None:
+        raise HTTPException(503, "종목 목록을 준비 중입니다.")
+    return data[["code", "name", "group_name"]].fillna("").sort_values(["name","code"]).to_dict("records")
+
 
 @app.get("/api/stocks/search")
 def stock_search(q: str, request: Request):

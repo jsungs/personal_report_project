@@ -3,6 +3,7 @@
 # - 사용자가 고른 별자리는 users.zodiac에 영어 코드로 저장
 # - 운세 API는 영어로 답하므로 LLM은 번역에만 사용
 # - 번역한 운세는 별자리·날짜별로 DB(horoscopes)에 저장해서 같은 날에는 다시 번역하지 않음
+import os
 import threading
 from datetime import datetime, timedelta, timezone
 
@@ -35,7 +36,8 @@ SIGN_INFO = {code: {"code": code, "name": name, "symbol": symbol, "period": peri
              for code, name, symbol, period in ZODIAC_SIGNS}
 
 # 같은 별자리를 여러 사람이 동시에 열어도 번역은 한 번만 하도록 잠금
-translate_lock = threading.Lock()
+translate_locks = {sign: threading.Lock() for sign in SIGN_INFO}
+originals = {}
 
 
 class ZodiacData(BaseModel):
@@ -55,7 +57,18 @@ def prepare_horoscope_db():
 
 def fetch_horoscope(sign):
     """운세 API에서 오늘 운세(영어)를 가져옴"""
-    r = requests.get(HOROSCOPE_URL, params={"sign": sign}, headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
+    token = os.getenv("HOROSCOPE_API_KEY", "").strip()
+    if token:
+        try:
+            result = requests.get("https://api.api-ninjas.com/v1/horoscope",
+                                  headers={"X-Api-Key": token}, params={"zodiac": sign}, timeout=4)
+            result.raise_for_status()
+            horoscope = result.json()["horoscope"]
+            if isinstance(horoscope, str) and horoscope.strip():
+                return horoscope.strip()
+        except (requests.RequestException, ValueError, TypeError, KeyError):
+            pass
+    r = requests.get(HOROSCOPE_URL, params={"sign": sign}, headers={"User-Agent": "Mozilla/5.0"}, timeout=5)
     r.raise_for_status()
     text = (r.json().get("data") or {}).get("horoscope", "").strip()
     if not text:
@@ -69,11 +82,13 @@ def get_today_horoscope(sign):
     saved = query_one("SELECT text_ko FROM horoscopes WHERE sign=%s AND fortune_date=%s", (sign, today))
     if saved:
         return saved["text_ko"]
-    with translate_lock:
+    with translate_locks[sign]:
         saved = query_one("SELECT text_ko FROM horoscopes WHERE sign=%s AND fortune_date=%s", (sign, today))
         if saved:   # 기다리는 동안 다른 요청이 이미 번역해 둔 경우
             return saved["text_ko"]
         try:
+            if sign in originals and originals[sign][0] == today:
+                return originals[sign][1]
             text_en = fetch_horoscope(sign)
         except Exception as e:
             print("운세 API 실패:", e)
@@ -82,7 +97,8 @@ def get_today_horoscope(sign):
             text_ko = translate_to_korean(text_en, SIGN_INFO[sign]["name"])
         except Exception as e:
             print("운세 번역 실패:", e)
-            raise HTTPException(503, "운세를 불러오지 못했습니다.")
+            originals[sign] = (today, "영문 원문 · " + text_en)
+            return originals[sign][1]
         execute("INSERT INTO horoscopes (sign, fortune_date, text_en, text_ko) VALUES (%s,%s,%s,%s) "
                 "ON DUPLICATE KEY UPDATE text_en=VALUES(text_en), text_ko=VALUES(text_ko)",
                 (sign, today, text_en, text_ko))
@@ -93,8 +109,13 @@ def register_horoscope(app, get_login_user):
     @app.get("/api/zodiac/signs")
     def zodiac_signs(request: Request):
         """선택 목록에 보여줄 별자리 (한글 이름 + 영어 코드)"""
-        get_login_user(request)
         return [SIGN_INFO[code] for code, *_ in ZODIAC_SIGNS]
+
+    @app.get("/api/horoscope/{sign}")
+    def daily(sign: str):
+        if sign not in SIGN_INFO:
+            raise HTTPException(400, "없는 별자리입니다.")
+        return {"sign": SIGN_INFO[sign], "text": get_today_horoscope(sign)}
 
     @app.put("/api/me/zodiac")
     def set_my_zodiac(data: ZodiacData, request: Request):

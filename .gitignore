@@ -1,7 +1,11 @@
 .env
-backend/data/stocks.csv
 frontend/node_modules
 frontend/dist
 __pycache__
 backend/.venv
 .venv
+.local-archives/
+/노선도_*.zip
+/노선도_내파일만/
+.env.*
+!.env.example

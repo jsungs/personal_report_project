@@ -7,6 +7,7 @@ from fastapi import HTTPException
 
 RATES_URL = "https://api.frankfurter.dev/v2/rates"
 CACHE_SECONDS = 300
+QUOTES = "USD,EUR,JPY,CNY,GBP,AUD,CAD,CHF,HKD,SGD,THB,INR,NZD,MYR,PHP"
 cache = {"expires": 0, "data": None}
 cache_lock = threading.Lock()
 
@@ -18,7 +19,7 @@ def fetch_rates():
         try:
             response = requests.get(
                 RATES_URL,
-                params={"base": "KRW", "quotes": "USD,EUR,JPY"},
+                params={"base": "KRW", "quotes": QUOTES},
                 timeout=10,
             )
             response.raise_for_status()
@@ -33,9 +34,9 @@ def fetch_rates():
         result = {
             "date": max(dates) if dates else None,
             "rates": {
-                "USD": round(1 / values["USD"]["rate"], 2),
-                "EUR": round(1 / values["EUR"]["rate"], 2),
-                "JPY100": round(100 / values["JPY"]["rate"], 2),
+                ("JPY100" if code == "JPY" else code):
+                    round((100 if code == "JPY" else 1) / row["rate"], 2)
+                for code, row in values.items()
             },
         }
         cache["data"] = result

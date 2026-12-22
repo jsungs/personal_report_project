@@ -4,14 +4,14 @@ export default function Header({ user, onGoHome, onLogout }) {
     <div className="topbar">
       <header className="header">
         <button type="button" className="logo logo-btn" onClick={onGoHome}>
-          <span className="logo-mark" aria-hidden="true">P</span>
-          MEWS
+          MEWS.
         </button>
 
         <nav className="header-menu">
           <button type="button" className="btn outline" onClick={onGoHome}>
             뉴스 화면
           </button>
+          <a className="btn ghost" href="/news/index.html#profile">마이페이지</a>
           <span className="divider" aria-hidden="true"></span>
           <span className="user-chip">
             <span className="avatar" aria-hidden="true">{user.username.slice(0, 1).toUpperCase()}</span>

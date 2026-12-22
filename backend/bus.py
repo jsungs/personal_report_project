@@ -9,10 +9,30 @@ from fastapi import HTTPException
 BUS_API_BASE = "https://ws.bus.go.kr/api/rest"
 
 
+def _public_items(params):
+    search = "stSrch" in params
+    query = params.get("stSrch") or params["arsId"]
+    try:
+        if search:
+            response = requests.post("https://topis.seoul.go.kr/map/busMap/selectBusStnList.do",
+                                     data={"pageIndex": 1, "pageSize": 5, "routName": query,
+                                           "jsFunction": "fn_searchBusStn"}, timeout=6)
+        else:
+            response = requests.get("https://topis.seoul.go.kr/map/getBusStn.do",
+                                    params={"url": "/getStationByUidDetourAt", "arsId": query}, timeout=6)
+        response.raise_for_status()
+        rows = response.json()["rows"]
+        if not isinstance(rows, list):
+            raise ValueError()
+        return rows
+    except (requests.RequestException, ValueError, KeyError, TypeError):
+        raise HTTPException(502, "서울시 버스 정보를 일시적으로 조회할 수 없습니다.")
+
+
 def _api_items(service, operation, params):
     api_key = os.getenv("BUS_API_KEY", "").strip()
     if not api_key:
-        raise HTTPException(503, "서울 버스 API 키를 설정해야 합니다. .env의 BUS_API_KEY를 확인하세요.")
+        return _public_items(params)
     try:
         response = requests.get(
             f"{BUS_API_BASE}/{service}/{operation}",
@@ -21,25 +41,16 @@ def _api_items(service, operation, params):
         )
         response.raise_for_status()
         root = ET.fromstring(response.content)
-    except requests.HTTPError as error:
-        status = error.response.status_code if error.response is not None else 0
-        if status in (401, 403):
-            raise HTTPException(502, "서울 버스 API 인증에 실패했습니다. 인증키와 해당 서비스 신청 상태를 확인하세요.") from None
-        raise HTTPException(502, "서울 버스정보 서버가 요청을 처리하지 못했습니다.") from None
-    except requests.RequestException:
-        raise HTTPException(502, "서울 버스정보 서버에 연결하지 못했습니다.") from None
-    except ET.ParseError:
-        raise HTTPException(502, "서울 버스정보 응답을 읽지 못했습니다. API 키와 신청 상태를 확인하세요.") from None
+    except (requests.RequestException, ET.ParseError):
+        return _public_items(params)
 
     header = root.find(".//msgHeader")
     code = header.findtext("headerCd") if header is not None else None
-    message = header.findtext("headerMsg") if header is not None else None
     if not code:
         com_header = root.find(".//comMsgHeader")
         code = com_header.findtext("returnReasonCode") if com_header is not None else None
-        message = com_header.findtext("returnAuthMsg") if com_header is not None else None
     if code and code not in ("0", "00", "INFO-000"):
-        raise HTTPException(502, f"서울 버스정보 API 오류: {message or code}")
+        return _public_items(params)
 
     result = []
     for item in root.findall(".//itemList"):
@@ -62,14 +73,14 @@ def register_bus(app):
             rows = _api_items("stationinfo", "getStationByName", {"stSrch": query})
         stations = {}
         for row in rows:
-            station_id = row.get("stationId") or row.get("stId", "")
+            station_id = row.get("stationId") or row.get("stId") or row.get("stnId")
             ars_id = row.get("arsId", "")
             if not station_id or not ars_id:
                 continue
             stations[station_id] = {
                 "station_id": station_id,
                 "ars_id": ars_id,
-                "name": row.get("stNm") or row.get("stationNm", "정류장"),
+                "name": row.get("stNm") or row.get("stnName") or row.get("stationNm", "정류장"),
             }
         return list(stations.values())[:15]
 
@@ -87,6 +98,6 @@ def register_bus(app):
                 "first": row.get("arrmsg1", "도착 정보 없음"),
                 "second": row.get("arrmsg2", ""),
                 "route_type": row.get("routeType", ""),
-                "updated_at": row.get("staOrd", ""),
+                "updated_at": row.get("repTm1", ""),
             })
         return arrivals

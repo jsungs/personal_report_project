@@ -14,7 +14,7 @@
   html { scroll-behavior:smooth; }
   :is(button,a,input,select,textarea,summary,[role=button]),
   .story-circle,.feed-tile,.suggest-card,.extra-sidebar > section,.news-table tr,
-  .panel-toggle::after,.panel-toggle svg,#metroOpen span,.extra-list li {
+  .panel-toggle::after,.panel-toggle svg,#metroOpen span,#tripMap .route-symbol,.extra-list li {
     transition:background-color .18s, color .18s, border-color .18s, box-shadow .18s,
       opacity .18s, scale .18s, translate .18s, rotate .22s, filter .18s;
   }
@@ -46,13 +46,13 @@
 }
 @media (hover:hover) and (prefers-reduced-motion:no-preference) {
   :is(button:not(:disabled),a,summary,[role=button]):hover { filter:brightness(.96); }
-  :is(.btn-gray,.btn-blue,.profile-btn,.keyword-btn,.page-btn,.menu-link,.metro-chip,.related-card,.prev-next-btn):hover { translate:0 -2px; }
+  :is(.btn-gray,.btn-blue,.profile-btn,.keyword-btn,.page-btn,.menu-link,.metro-chip,.related-card):hover { translate:0 -2px; }
   :is(.feed-tile,.suggest-card):hover { translate:0 -3px; box-shadow:0 7px 14px #191f2820; }
   .extra-sidebar > section:hover { border-color:color-mix(in srgb,var(--tint) 32%,white); }
   .story-btn:hover .story-circle { scale:.94; }
   .extra-list li:hover,.news-table tr:hover { background-color:#6d4ac60b; }
   #metroOpen:hover span:last-child { translate:5px 0; }
-  #metroOpen:hover .route-symbol { scale:1.1; }
+  #metroOpen:hover .route-symbol,#tripMap:hover .route-symbol { scale:1.1; }
   .panel-toggle:hover svg { rotate:-10deg; }
 }
 @media (prefers-reduced-motion:reduce) {

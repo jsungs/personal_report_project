@@ -76,7 +76,43 @@ CREATE TABLE user_tags (
 CREATE TABLE user_scraps (
     user_id INT NOT NULL,
     article_id INT NOT NULL,
+    saved_at DATETIME(6) DEFAULT NULL,
     PRIMARY KEY (user_id, article_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE
+);
+
+CREATE TABLE user_reads (
+    user_id INT NOT NULL,
+    article_id INT NOT NULL,
+    read_at DATETIME(6) NOT NULL,
+    read_count INT NOT NULL DEFAULT 1,
+    seconds_read INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, article_id),
+    INDEX (user_id, read_at),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS user_categories (
+    user_id INT NOT NULL,
+    category VARCHAR(20) NOT NULL,
+    strength DOUBLE NOT NULL DEFAULT 1,
+    selected_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, category),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS recommendation_events (
+    user_id INT NOT NULL,
+    article_id INT NOT NULL,
+    page_id CHAR(36) NOT NULL,
+    model VARCHAR(40) NOT NULL,
+    position INT NOT NULL,
+    clicked TINYINT NOT NULL DEFAULT 0,
+    shown_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, page_id, article_id),
+    INDEX (user_id, shown_at),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE
 );

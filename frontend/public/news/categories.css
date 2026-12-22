@@ -1,0 +1,22 @@
+/* 분야별 색상 (category-colors.md) */
+:root {
+  --category-politics: #6D4AC6;
+  --category-economy: #0F8A5F;
+  --category-society: #D9730D;
+  --category-culture: #D6336C;
+}
+
+.story-row { display:flex; gap:18px; padding:5px; flex-wrap:wrap; }
+.story-btn { border:0; cursor:pointer; background:none; padding:0; display:flex; flex-direction:column; align-items:center; gap:6px; font-size:13px; line-height:normal; color:#343434; }
+.story-circle {
+  width:49px; aspect-ratio:1; border-radius:50%; color:white; font-size:17px; font-weight:800;
+  display:grid; place-items:center; border:3px solid white; box-shadow:0 0 0 2px #dedede;
+  background:linear-gradient(140deg,color-mix(in srgb,var(--cat) 75%,white),var(--cat) 50%,color-mix(in srgb,var(--cat) 72%,#191f28));
+}
+.story-btn.active .story-circle,.story-btn:hover .story-circle { box-shadow:0 0 0 2px #141414; }
+.story-btn.active { color:#141414; font-weight:700; }
+.story-btn:first-child .story-circle { background:#141414; }
+@media(max-width:700px) {
+  .story-row { width:100%; justify-content:space-between; gap:6px; }
+  .story-circle { width:clamp(36px,11vw,44px); }
+}

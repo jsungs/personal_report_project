@@ -2,12 +2,20 @@
 # - 오늘: 지금 날씨 1개 + 그 뒤 1시간 단위 4개 (화면에서 기온 꺾은선 그래프 + 날씨 아이콘)
 # - 내일: 날짜, 최저·최고 기온, 날씨, 강수확률
 # - 같은 내용을 10분 동안 저장해 두고 다시 쓰므로 새로고침해도 API를 매번 부르지 않음
+import os
 import threading
 import time
 from datetime import datetime, timedelta, timezone
 
 import requests
 from fastapi import HTTPException
+from pydantic import BaseModel, Field
+
+
+class Location(BaseModel):
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+
 
 WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
 CITY = {"name": "서울", "latitude": 37.5665, "longitude": 126.978}
@@ -16,7 +24,7 @@ CACHE_SECONDS = 600
 NEXT_HOURS = 4   # 지금 날씨 뒤로 그래프에 보여줄 시간 수
 WEEKDAYS = ["월", "화", "수", "목", "금", "토", "일"]
 
-cache = {"time": 0, "raw": None}
+cache = {}
 cache_lock = threading.Lock()
 
 
@@ -45,23 +53,62 @@ def weather_kind(code):
     return "cloudy", "알 수 없음"
 
 
-def fetch_raw():
-    """Open-Meteo 응답 (10분 캐시)"""
+def keyed_weather(key, latitude, longitude):
+    response = requests.get("https://api.weatherapi.com/v1/forecast.json",
+                            params={"key": key, "q": f"{latitude},{longitude}",
+                                    "days": 2, "lang": "ko"}, timeout=4)
+    response.raise_for_status()
+    data = response.json()
+    def hour(item):
+        return {"hour": datetime.fromtimestamp(item["time_epoch"], KST).hour,
+                "temp": round(item["temp_c"]), "label": item["condition"]["text"],
+                "is_day": bool(item["is_day"])}
+
+    current = dict(data["current"], time_epoch=data["current"]["last_updated_epoch"])
+    forecast = data["forecast"]["forecastday"]
+    upcoming = [hour(item) for day in forecast for item in day["hour"]
+                if item["time_epoch"] > time.time()][:NEXT_HOURS]
+    day = forecast[1]["day"]
+    tomorrow = datetime.fromisoformat(forecast[1]["date"])
+    return {"city": data["location"]["name"], "region": data["location"]["region"],
+            "now": hour(current), "next": upcoming, "provider": "WeatherAPI",
+            "tomorrow": {"date": f"{tomorrow.month}월 {tomorrow.day}일 ({WEEKDAYS[tomorrow.weekday()]})",
+                         "min": round(day["mintemp_c"]), "max": round(day["maxtemp_c"]),
+                         "rain_chance": day["daily_chance_of_rain"], "label": day["condition"]["text"]}}
+
+
+def fetch_forecast(latitude, longitude):
+    """날씨 응답 (10분 캐시)"""
+    key = (round(latitude, 2), round(longitude, 2))
     with cache_lock:
-        if cache["raw"] and time.time() - cache["time"] < CACHE_SECONDS:
-            return cache["raw"]
-        r = requests.get(WEATHER_URL, timeout=10, params={
-            "latitude": CITY["latitude"],
-            "longitude": CITY["longitude"],
-            "hourly": "temperature_2m,weather_code,is_day",
-            "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
-            "timezone": "Asia/Seoul",
-            "forecast_days": 2,
-        })
-        r.raise_for_status()
-        cache["raw"] = r.json()
-        cache["time"] = time.time()
-        return cache["raw"]
+        previous = cache.get(key)
+        if previous and time.monotonic() - previous[0] < CACHE_SECONDS:
+            return previous[1]
+    token = os.getenv("WEATHER_API_KEY", "").strip()
+    if token:
+        try:
+            result = keyed_weather(token, *key)
+            return cache_result(key, result)
+        except (requests.RequestException, ValueError, KeyError, IndexError, TypeError):
+            pass
+    r = requests.get(WEATHER_URL, timeout=10, params={
+        "latitude": key[0],
+        "longitude": key[1],
+        "hourly": "temperature_2m,weather_code,is_day",
+        "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+        "timezone": "Asia/Seoul",
+        "forecast_days": 2,
+    })
+    r.raise_for_status()
+    return cache_result(key, dict(build_weather(r.json()), provider="Open-Meteo"))
+
+
+def cache_result(key, raw):
+    with cache_lock:
+        if len(cache) >= 256:
+            cache.pop(next(iter(cache)))
+        cache[key] = (time.monotonic(), raw)
+    return raw
 
 
 def build_weather(raw):
@@ -92,10 +139,19 @@ def build_weather(raw):
 
 
 def register_weather(app):
+    def forecast(latitude, longitude):
+        try:
+            return dict(fetch_forecast(latitude, longitude))
+        except Exception as e:
+            print("날씨 불러오기 실패:", type(e).__name__)
+            raise HTTPException(502, "날씨를 불러오지 못했습니다. 잠시 후 다시 시도하세요.")
+
     @app.get("/api/weather")
     def weather():
-        try:
-            return build_weather(fetch_raw())
-        except Exception as e:
-            print("날씨 불러오기 실패:", e)
-            raise HTTPException(502, "날씨를 불러오지 못했습니다. 잠시 후 다시 시도하세요.")
+        return forecast(CITY["latitude"], CITY["longitude"])
+
+    @app.post("/api/weather")
+    def local_weather(location: Location):
+        result = forecast(location.latitude, location.longitude)
+        result["city"] = "현재 위치"
+        return result

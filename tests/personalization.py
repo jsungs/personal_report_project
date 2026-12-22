@@ -54,7 +54,9 @@ with TestClient(app) as guest:
     rows = call(a, feed)
     assert len(rows) == 9 and rows[0]['title'] == 'item-0'
     assert len(call(a, feed+'?board=true')) == 13
-    assert [r['title'] for r in call(b, feed)] == ['item-1']
+    sparse = call(b, feed)
+    assert len(sparse) == 9 and sparse[0]['title'] == 'item-1'
+    assert all(not a['personal'] for a in sparse[1:])
     assert call(a, feed+'?q=item-13&sort=date')[0]['title'] == 'item-13'
     assert not call(a, feed+'?category=other')
     tag = dict(name='custom', words='one, two')
@@ -63,7 +65,7 @@ with TestClient(app) as guest:
     call(admin, 'admin/tags/'+str(z['id']), 'PUT', dict(name='renamed',words='three',is_active=False))
     sync_tags()
     assert any(t['id']==tid and t['word_list']==['one','two'] for t in load_tags())
-    assert not call(b, feed) and not call(b, 'me/tags')
+    assert not any(a['personal'] for a in call(b, feed)) and not call(b, 'me/tags')
     assert any(t['name']=='renamed' and not t['is_active'] for t in call(admin, 'admin/tags'))
     uid = call(a, 'me')['id']
     new = token_hex(12)

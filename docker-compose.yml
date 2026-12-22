@@ -38,6 +38,9 @@ services:
     build: ./backend
     env_file: .env
     environment:
+      WEATHER_API_KEY: ${WEATHER_API_KEY:-}
+      BUS_API_KEY: ${BUS_API_KEY:-}
+      HOROSCOPE_API_KEY: ${HOROSCOPE_API_KEY:-}
       DB_HOST: db
       DB_PORT: 3306
       TZ: Asia/Seoul
