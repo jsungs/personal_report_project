@@ -42,19 +42,15 @@ def run():
             assert "SK하이닉스" in rows.first.inner_text()
             page.locator("#stockList button").first.click()
             page.wait_for_selector("#stockList li", state="detached")
-            page.fill("#stationQuery", "서울역")
-            page.click("#stationForm button")
-            page.locator("#busResults button").first.wait_for()
-            page.fill("#stationQuery", "02005")
-            page.click("#stationForm button")
-            page.locator("#busResults button").filter(has_text="02005").first.click()
-            page.wait_for_selector("#busResults p")
+            assert page.locator("#busPanel").count() == 0
             page.select_option("#zodiacSelect", "aries")
             page.wait_for_selector("#fortuneText:not(:empty)", timeout=30000)
+            assert "양자리" in page.locator(".fortune-sky").inner_text()
+            assert page.locator("#fortuneText").evaluate("e=>/[가-힣]/.test(e.textContent)&&!/[a-z]/i.test(e.textContent)")
             assert api.get(BASE + "/api/me").json()["zodiac"] == "aries"
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             assert not errors, errors
-            print("PASS GPS, stock list and search, registration, removal, Seoul bus, horoscope")
+            print("PASS GPS, stock list and search, registration, removal, horoscope")
         finally:
             assert api.delete(BASE + "/api/me", data={"current_password": account["password"]}).ok
             browser.close()

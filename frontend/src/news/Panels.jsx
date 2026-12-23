@@ -1,9 +1,34 @@
 import { useState, useEffect } from 'react'
 import { api, useData } from './hooks'
-function Panel({ id, title, action, children }) {
+const panelIcons = {
+  weatherPanel: 'M5 17a4 4 0 0 1 1-8 6 6 0 0 1 12 2 3 3 0 0 1 0 6H5Z M10 20h5',
+  stockPanel: 'M3 19h18M4 14l5-6 4 4 7-8m-6 0h6v6',
+  exchangePanel: 'M3 8h17l-4-4M21 16H4l4 4',
+  fortunePanel:
+    'M10 3Q10 11 2 12Q10 13 10 21Q11 13 18 12Q11 11 10 3ZM19 2v6m-3-3h6',
+}
+const themes = {
+  aries: ['#bc3933', '🔥'],
+  taurus: ['#27735b', '🌱'],
+  gemini: ['#99600a', '🦋'],
+  cancer: ['#2856a4', '🌙'],
+  leo: ['#b04d12', '☀️'],
+  virgo: ['#527134', '🌾'],
+  libra: ['#ac446d', '🌷'],
+  scorpio: ['#79245f', '🌌'],
+  sagittarius: ['#7039b9', '🏹'],
+  capricorn: ['#435580', '🏔️'],
+  aquarius: ['#096788', '💧'],
+  pisces: ['#5146ab', '🌊'],
+}
+function Panel({ id, title, action, children, tint }) {
   const [open, toggle] = useState(true)
   return (
-    <section id={id} className={'box extra-panel' + (open ? '' : ' folded')}>
+    <section
+      id={id}
+      style={tint ? { '--tint': tint } : undefined}
+      className={'box extra-panel service-panel' + (open ? '' : ' folded')}
+    >
       <div className="extra-head">
         <h2>
           <button
@@ -13,6 +38,9 @@ function Panel({ id, title, action, children }) {
             aria-controls={id + 'Body'}
             onClick={() => toggle(!open)}
           >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d={panelIcons[id]} />
+            </svg>
             {title}
           </button>
         </h2>
@@ -77,12 +105,15 @@ export function Stocks({ user }) {
         )
       }
     >
+      {user && stockData && !stocks.length && (
+        <p className="sub-text">관심 종목을 등록해 시세를 확인하세요.</p>
+      )}
       <ul id="stockList" className="extra-list">
         {stocks.map(({ stock_name, stock_code, price }) => (
           <li key={stock_code}>
             <div>
               <strong>{stock_name}</strong>
-              <small>{stock_code}</small>
+              <small className="market-code">{stock_code}</small>
             </div>
             <div className="stock-quote">
               {price ? (
@@ -262,7 +293,7 @@ function Weather() {
     hours = w?.now ? [w.now, ...w.next] : []
   const points = hours.map((h, i) => [
     20 + i * 48,
-    35 - Math.min(20, Math.max(-20, (h.temp - w.now.temp) * 4)),
+    37 - Math.min(17, Math.max(-17, (h.temp - w.now.temp) * 4)),
   ])
   return (
     <Panel
@@ -287,7 +318,19 @@ function Weather() {
       {w?.now && (
         <>
           <div id="weatherNow" className="weather-now">
-            <strong>{w.now.temp}°</strong> {w.now.label}
+            <strong>{w.now.temp}°</strong>
+            <span>{w.now.label}</span>
+            <span aria-hidden="true" className="sky">
+              {/눈/.test(w.now.label)
+                ? '❄️'
+                : /비|소나기/.test(w.now.label)
+                  ? '🌧️'
+                  : /맑/.test(w.now.label)
+                    ? w.now.is_day
+                      ? '☀️'
+                      : '🌙'
+                    : '☁️'}
+            </span>
           </div>
           <svg
             id="weatherChart"
@@ -295,6 +338,22 @@ function Weather() {
             width="100%"
             aria-label="시간별 기온"
           >
+            <defs>
+              <linearGradient id="skyFade" x2="0" y2="1">
+                <stop stopColor="#5395ee" stopOpacity=".32" />
+                <stop offset="1" stopColor="#5395ee" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            <polygon
+              points={
+                '20,64 ' +
+                points.map((p) => p.join(',')).join(' ') +
+                ' ' +
+                points.at(-1)[0] +
+                ',64'
+              }
+              fill="url(#skyFade)"
+            />
             <polyline
               stroke="#4b77dc"
               fill="none"
@@ -324,110 +383,16 @@ function Weather() {
         <>
           <p className="weather-label">내일 {t.date}</p>
           <div id="weatherTomorrow">
-            {t.label} · {t.min}° / {t.max}° · 강수 {t.rain_chance ?? '–'}%
+            <span>
+              {t.label} · 강수 {t.rain_chance ?? '–'}%
+            </span>
+            <b>
+              <span className="stock-down">{t.min}°</span> /{' '}
+              <span className="stock-up">{t.max}°</span>
+            </b>
           </div>
         </>
       )}
-    </Panel>
-  )
-}
-function Bus() {
-  const [q, search] = useState(''),
-    [stop, choose] = useState(),
-    [version, reload] = useState(0)
-  const { data, error } = useData(
-    stop
-      ? '/api/bus/arrivals?ars_id=' + encodeURIComponent(stop.ars_id)
-      : q
-        ? '/api/bus/stations?q=' + encodeURIComponent(q)
-        : null,
-    stop ? 30000 : 0,
-    undefined,
-    version,
-  )
-  return (
-    <Panel id="busPanel" title="서울 버스">
-      <form
-        className="extra-search"
-        id="stationForm"
-        onSubmit={(e) => {
-          e.preventDefault()
-          search(e.target.elements.station.value.trim())
-          choose()
-          reload((v) => v + 1)
-        }}
-      >
-        <input
-          name="station"
-          id="stationQuery"
-          required
-          minLength={2}
-          maxLength={40}
-          placeholder="정류장 이름 또는 번호"
-        />
-        <button className="btn-blue">검색</button>
-      </form>
-      {stop && (
-        <button className="link-btn" onClick={() => choose()}>
-          ← {stop.name} · {stop.ars_id}
-        </button>
-      )}
-      <p id="busMessage" role="status">
-        {stop &&
-          data?.some(
-            (s) =>
-              s.updated_at &&
-              Date.now() -
-                Date.parse(
-                  s.updated_at.replace(' ', 'T').split('.')[0] + '+09:00',
-                ) >
-                600000,
-          ) && (
-            <strong>
-              제공 시각이 오래된 정보입니다. 실제 도착 시간과 다를 수
-              있습니다.{' '}
-            </strong>
-          )}
-        {error ||
-          (q && !data
-            ? '조회 중…'
-            : data?.length === 0
-              ? '조회 결과가 없습니다.'
-              : '')}
-      </p>
-      <div id="busResults">
-        {data?.map((s, i) =>
-          stop ? (
-            <p key={i}>
-              <strong>
-                {s.route} {s.direction}
-              </strong>
-              <br />
-              {s.first}
-              <br />
-              {s.second}
-              <br />
-              <small>{s.updated_at && s.updated_at + ' 기준'}</small>
-            </p>
-          ) : (
-            <button
-              className="btn-gray"
-              key={s.station_id}
-              onClick={() => choose(s)}
-            >
-              {s.name} · {s.ars_id}
-            </button>
-          ),
-        )}
-      </div>
-      <a
-        className="sub-text"
-        href="https://topis.seoul.go.kr/map/openBusMap.do"
-        target="_blank"
-        rel="noreferrer"
-      >
-        서울 TOPIS ↗
-      </a>
     </Panel>
   )
 }
@@ -453,7 +418,11 @@ function Fortune({ user }) {
     }
   }
   return (
-    <Panel id="fortunePanel" title="오늘의 별자리 운세">
+    <Panel
+      id="fortunePanel"
+      tint={themes[sign]?.[0]}
+      title="오늘의 별자리 운세"
+    >
       <div id="zodiacPicker">
         <select
           id="zodiacSelect"
@@ -471,9 +440,22 @@ function Fortune({ user }) {
           ))}
         </select>
       </div>
+      {data && (
+        <div className="fortune-sky">
+          <span>
+            {themes[sign]?.[1]} {data.sign.name} · {data.sign.period}
+          </span>
+          <h3>{data.title}</h3>
+        </div>
+      )}
       <p id="fortuneText" className="fortune-text">
         {data?.text}
       </p>
+      {data && (
+        <small className="fortune-source">
+          {data.date} · {data.source}
+        </small>
+      )}
       <p role="status">
         {error ||
           msg ||
@@ -487,7 +469,6 @@ export function Life({ user }) {
   return (
     <>
       <Weather />
-      <Bus />
       <Fortune user={user} />
     </>
   )
@@ -582,7 +563,12 @@ function Rates({ user }) {
               diff = value - previous?.[c]
             return (
               <li key={c}>
-                {currencies[c]}
+                <div>
+                  <strong>{currencies[c]}</strong>
+                  <small className="market-code">
+                    {c === 'JPY100' ? 'JPY' : c}
+                  </small>
+                </div>
                 <div className="stock-quote">
                   <strong>
                     {value ? won.format(value) + '원' : '정보 없음'}

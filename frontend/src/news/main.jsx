@@ -1,3 +1,4 @@
+import './services.css'
 import { createRoot } from 'react-dom/client'
 import { useState, useEffect } from 'react'
 import { api, useData } from './hooks'
@@ -45,15 +46,15 @@ function App({ user }) {
     undefined,
     rev,
   )
-  const { data: hot } = useData('/api/news/hot', 60000, undefined, rev)
-  const { data: tags } = useData(
+  const { data: hot, error: hotError } = useData('/api/news/hot', 60000, undefined, rev)
+  const { data: tags, error: tagError } = useData(
     user ? '/api/me/tags' : null,
     0,
     undefined,
     rev,
   )
-  const { data: choices } = useData(user ? '/api/tags' : null)
-  const { data: scraps } = useData(
+  const { data: choices, error: choiceError } = useData(user ? '/api/tags' : null,0,undefined,rev)
+  const { data: scraps, error: scrapError } = useData(
     user ? '/api/me/scraps' : null,
     0,
     undefined,
@@ -145,11 +146,13 @@ function App({ user }) {
     say,
   }
   const ready = rows && (!user || (tags && scraps && choices))
+  const loadError = failed || hotError || tagError || choiceError || scrapError
   if (map)
-    return ready ? (
+    return ready && (hot || hotError) ? (
       <Metro {...props} error={error} />
     ) : (
-      <p>{failed || '뉴스를 불러오는 중…'}</p>
+      loadError ? <p role="alert">{loadError} <button className="btn-gray" onClick={refresh}>다시 시도</button></p> :
+      <div className="rail-loading" role="status" aria-label="노선도 준비 중"><i/></div>
     )
   return (
     <>

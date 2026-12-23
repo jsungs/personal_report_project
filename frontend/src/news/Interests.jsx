@@ -1,3 +1,4 @@
+import InterestPopup from './InterestPopup'
 import { useData } from './hooks'
 import { useMemo } from 'react'
 import { catColor, saveMetroTrip, stationHref } from './util'
@@ -41,6 +42,7 @@ export default function Interests({
   choose,
   hot,
   rev,
+  blocked,
 }) {
   const { data: counts, error } = useData(
     '/api/me/reading-distribution',
@@ -48,15 +50,22 @@ export default function Interests({
     undefined,
     rev,
   )
-  const total = counts ? sections.reduce((sum, name) => sum + counts[name], 0) : 0
+  const total = counts
+    ? sections.reduce((sum, name) => sum + counts[name], 0)
+    : 0
   const categories = counts
-    ? shares(sections.map((name) => ({ name })), (c) => counts[c.name])
-        .sort((a, b) => b.tenths - a.tenths)
+    ? shares(
+        sections.map((name) => ({ name })),
+        (c) => counts[c.name],
+      ).sort((a, b) => b.tenths - a.tenths)
     : []
   const picks = useMemo(() => {
     const unread = rows
       .filter((a) => !a.read)
-      .sort((a, b) => b.interest - a.interest || b.publishedAt.localeCompare(a.publishedAt))
+      .sort(
+        (a, b) =>
+          b.interest - a.interest || b.publishedAt.localeCompare(a.publishedAt),
+      )
       .slice(0, 4)
     // The model returns scores with two decimal places.
     return shares(unread, (a) => Math.round((a.interest || 0) * 100))
@@ -66,7 +75,7 @@ export default function Interests({
       owner: user.id,
       embedded: true,
       fromFeed: true,
-      key: 'loop',
+      key: 'feed',
       category: '전체',
       hot,
       ids: picks.map((a) => a.id),
@@ -76,6 +85,7 @@ export default function Interests({
   }
   return (
     <section className="box interests" id="interests">
+      <InterestPopup {...{ user, rows, picks, visit, blocked }} />
       <div className="extra-head">
         <h2>나의 뉴스 취향</h2>
         <small>{rows[0]?.model}</small>
@@ -102,11 +112,7 @@ export default function Interests({
               aria-pressed={category === c.name}
               onClick={() => choose(category === c.name ? '전체' : c.name)}
             >
-              <Bar
-                title={c.name}
-                score={c.tenths / 10}
-                category={c.name}
-              />
+              <Bar title={c.name} score={c.tenths / 10} category={c.name} />
             </button>
           ))}
         </div>
@@ -135,9 +141,7 @@ export default function Interests({
               </a>
             ))
           ) : (
-            <p className="sub-text">
-              아직 읽지 않은 기사가 없습니다.
-            </p>
+            <p className="sub-text">아직 읽지 않은 기사가 없습니다.</p>
           )}
         </div>
       </div>
@@ -146,7 +150,8 @@ export default function Interests({
         <p>
           선호 분야는 네 분야의 전체 기사 열람 횟수 중 각 분야가 차지하는
           비율입니다. 같은 기사를 다시 열면 한 번 더 집계합니다. 분야 버튼은
-          목록만 필터링합니다. 추천 기사 비율은 미열람 기사 상위 4건의 관심 점수 합을 100%로 계산합니다. 관심 점수는 관심 태그, 열람 시간과 횟수,
+          목록만 필터링합니다. 추천 기사 비율은 미열람 기사 상위 4건의 관심 점수
+          합을 100%로 계산합니다. 관심 점수는 관심 태그, 열람 시간과 횟수,
           북마크를 반영합니다. KNN은 내용과 태그, 분야가 가까운 열람·저장 기사
           최대 5개를 비교합니다.
         </p>

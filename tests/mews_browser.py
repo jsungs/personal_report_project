@@ -21,7 +21,7 @@ def run():
         page.click("#viewToggle")
         page.locator("#metroOpen").click()
         frame = page.frame_locator("#metroFrame")
-        frame.locator("#loopStations [data-station]").first.wait_for()
+        frame.locator(".route-stop").first.wait_for()
         page.locator("#metroClose").click()
         api = page.request
         account = {"username": "mews_" + secrets.token_hex(6), "password": secrets.token_hex(12)}
@@ -77,12 +77,16 @@ def run():
             assert api.get(BASE+"/api/me/tags").json()==[tag]
             assert set(tiles.all_text_contents()) == {category}
             page.locator("#metroOpen").click()
-            frame.locator("#hotStations [data-station]").first.wait_for()
+            frame.locator("[data-route=hot] [data-station]").first.wait_for()
             allowed={a["id"] for a in rows if a["category"]==category and tag in a["tags"]}
-            assert set(frame.locator("#loopStations [data-station]").evaluate_all("els=>els.map(e=>+e.dataset.station)")) <= allowed
-            hot_ids = frame.locator('#hotStations [data-station]').evaluate_all('els=>els.map(e=>+e.dataset.station)')
-            assert int(frame.locator(f'[data-line="{category}"] .m-count').text_content()[:-1]) == len(allowed)
-            frame.locator("#hotStations [data-station]").first.click()
+            selected_ids = frame.locator(f'[data-route="{category}"] [data-station]').evaluate_all('els=>els.map(e=>+e.dataset.station)')
+            assert len(selected_ids)==6
+            assert set(selected_ids[:min(len(allowed),6)]) <= allowed
+            hot_ids = frame.locator('[data-route=hot] [data-station]').evaluate_all('els=>els.map(e=>+e.dataset.station)')
+            assert not frame.locator(".later").count()
+            # Global hot articles may predate the latest 1,000 feed entries.
+            hot_urls = {a["id"]: a["url"] for a in api.get(BASE + "/api/news/hot").json()}
+            frame.locator("[data-route=hot] [data-station]").first.click()
             frame.locator(".metro-card-btns .later").click()
             frame.locator('.later[aria-pressed=true]').wait_for()
             assert api.get(BASE+'/api/me/scraps').json()==[hot_ids[0]]
@@ -103,12 +107,12 @@ def run():
             assert page.locator('.related-card').evaluate_all(
                 "els=>els.every(e=>getComputedStyle(e).backgroundImage.includes('gradient'))")
             assert page.locator('#interests').count()==0
-            assert page.locator("#sourceLink").get_attribute("href") == next(a["url"] for a in rows if a["id"]==hot_ids[0])
+            assert page.locator("#sourceLink").get_attribute("href") == hot_urls[hot_ids[0]]
             assert page.locator(".article-heading .detail-buttons").is_visible()
             assert page.locator(".bottom-tools").is_visible()
             assert page.locator(".bottom-tools .tool-list").get_attribute("href").startswith("index.html#metro-")
             assert page.locator(".detail-buttons .source-link").count() == 2
-            assert page.locator("#sourceLinkBottom").get_attribute("href") == next(a["url"] for a in rows if a["id"]==hot_ids[0])
+            assert page.locator("#sourceLinkBottom").get_attribute("href") == hot_urls[hot_ids[0]]
             assert page.locator("#sourceLinkBottom").get_attribute("target") == "_blank"
             for heading in ["#relatedHeading", "#sameHeading", "#otherHeading"]:
                 assert "linear-gradient" in page.locator(heading).evaluate("e => getComputedStyle(e).backgroundImage")
@@ -120,15 +124,15 @@ def run():
             page.click("#scrapButtonBottom")
             page.wait_for_selector('#scrapButton[aria-pressed="false"]')
             assert page.locator("#scrapButtonBottom").get_attribute("aria-pressed") == "false"
-            for panel in ["weatherPanel", "stockPanel", "busPanel", "exchangePanel", "fortunePanel", "tripNav"]:
+            for panel in ["weatherPanel", "stockPanel", "exchangePanel", "fortunePanel", "tripNav"]:
                 assert page.locator("#" + panel).is_visible(), panel
             assert page.locator('#tripNav > *').all_text_contents() == ['← 이전역', '뉴스 노선도', '다음역 →']
             page.click('#tripMap')
             page.wait_for_selector("#metroDialog[open]")
             frame.locator('#stationCard').wait_for()
             assert int(frame.locator('#stationCard').get_attribute('data-id')) == hot_ids[0]
-            assert frame.locator('#hotStations [data-station]').evaluate_all('els=>els.map(e=>+e.dataset.station)') == hot_ids
-            assert '저장됨' not in frame.locator('.metro-card-btns .later').inner_text()
+            assert frame.locator('[data-route=hot] [data-station]').evaluate_all('els=>els.map(e=>+e.dataset.station)') == hot_ids
+            assert frame.locator('.metro-card-btns .later').get_attribute('aria-pressed') == 'false'
             page.locator("#metroClose").click()
             for width in [1440, 1200, 1024, 768, 390]:
                 page.set_viewport_size({"width": width, "height": 850})

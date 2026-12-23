@@ -13,8 +13,8 @@ def run():
         errors = []
         page.on('pageerror', lambda err: errors.append(str(err)))
         frame = page.frame_locator('#metroFrame')
-        for selector, line in [('.feed-link', 'loop'), ('.suggest-btn', 'hot'),
-                               ('.news-table a[href^="detail"]', 'loop')]:
+        for selector, line in [('.feed-link', 'feed'), ('.suggest-btn', 'hot'),
+                               ('.news-table a[href^="detail"]', 'feed')]:
             page.goto(BASE + 'index.html')
             page.wait_for_selector('.feed-link')
             gradient = page.locator('#metroOpen').evaluate('el => getComputedStyle(el).backgroundImage')

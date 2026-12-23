@@ -18,7 +18,6 @@ from horoscope import prepare_horoscope_db, register_horoscope
 from weather import register_weather
 import crawler
 import threading
-from bus import register_bus
 from exchange import register_exchange
 import stocks
 from llm import brief_summary, summarize_article, summary_key
@@ -107,7 +106,6 @@ def stop_schedule():
 register_news(app, get_login_user, get_admin_user)
 register_horoscope(app, get_login_user)
 register_weather(app)
-register_bus(app)
 register_exchange(app)
 
 

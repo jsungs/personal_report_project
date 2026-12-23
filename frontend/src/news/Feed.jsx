@@ -362,8 +362,7 @@ export function Feed({
   choose,
   tags,
   feed,
-  bookmark,
-  scraps,
+
   rev,
   hash,
   ad,
@@ -464,7 +463,7 @@ export function Feed({
         : feed === 'scraps'
           ? 'scraps'
           : category === '전체'
-            ? 'loop'
+            ? 'feed'
             : category
     function start(e) {
       if (e.type === 'auxclick' && e.button !== 1) return
@@ -494,24 +493,7 @@ export function Feed({
     }
   }
   function tile(a, i) {
-    const style = { '--cat': catColor(a.category) },
-      saved = scraps.includes(a.id)
-    const mark = (
-      <button
-        className="feed-mark"
-        aria-label="북마크"
-        aria-pressed={saved}
-        onClick={() => bookmark(a.id)}
-      >
-        <svg viewBox="0 0 24 24">
-          <path
-            d="M6 4h12v17l-6-4-6 4z"
-            fill={saved ? 'currentColor' : 'none'}
-            stroke="currentColor"
-          />
-        </svg>
-      </button>
-    )
+    const style = { '--cat': catColor(a.category) }
     const title = (
       <>
         {a.title}
@@ -533,7 +515,7 @@ export function Feed({
         <td>{a.source}</td>
         <td>{a.views}</td>
         <td>{a.publishedAt}</td>
-        <td>{mark}</td>
+
       </tr>
     ) : (
       <article key={a.id} className="feed-tile" style={style}>
@@ -549,7 +531,7 @@ export function Feed({
         </a>
         <div className="feed-icons">
           {!!a.personal && <span className="feed-star">★</span>}
-          {mark}
+
         </div>
       </article>
     )
@@ -644,6 +626,7 @@ export function Feed({
       </section>
       {user && (
         <Interests
+          blocked={modal}
           {...{ user, rows, tags, category, hot, rev }}
           choose={(c) => {
             choose(c)
@@ -653,7 +636,7 @@ export function Feed({
       )}
       <section className="box feed-block">
         <a className="rail-link" href="#newsSidebar">
-          날씨 · 버스 · 주식 · 환율 보기 ↓
+          날씨 · 운세 · 주식 · 환율 보기 ↓
         </a>
         <section className="filter-row">
           <div className="sort-row">
@@ -735,7 +718,6 @@ export function Feed({
                       '언론사',
                       '조회',
                       '작성일',
-                      '북마크',
                     ].map((t) => (
                       <th key={t}>{t}</th>
                     ))}

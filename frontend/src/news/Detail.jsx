@@ -1,3 +1,4 @@
+import { recordArticleOpen } from './InterestPopup'
 import { MetroTripBar, MetroNextStation } from '../metro/MetroTrip'
 import { useEffect, useState } from 'react'
 import { useData } from './hooks'
@@ -74,6 +75,12 @@ export default function Detail({
       rememberStation(trip, token, id, a, user)
     }
     remember()
+    if (
+      user &&
+      performance.getEntriesByType('navigation')[0]?.type === 'navigate'
+    ) {
+      recordArticleOpen(user.id, id)
+    }
     refresh()
     window.addEventListener('pageshow', remember)
     const cleanup = user && trackReading(user.id, id)
@@ -180,7 +187,7 @@ export default function Detail({
     <>
       <nav className="detail-rail">
         <a href="#detailBox">기사</a>
-        <a href="#newsSidebar">날씨 · 버스</a>
+        <a href="#newsSidebar">날씨 · 운세</a>
         <a href="#marketSidebar">종목 · 환율</a>
       </nav>
       <div className="main-feed">

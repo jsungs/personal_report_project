@@ -4,6 +4,8 @@
 # - 운세 API는 영어로 답하므로 LLM은 번역에만 사용
 # - 번역한 운세는 별자리·날짜별로 DB(horoscopes)에 저장해서 같은 날에는 다시 번역하지 않음
 import os
+import re
+import time
 import threading
 from datetime import datetime, timedelta, timezone
 
@@ -12,7 +14,7 @@ from fastapi import HTTPException, Request
 from pydantic import BaseModel
 
 from db import query_one, execute
-from llm import translate_to_korean
+from llm import translate_to_korean, is_korean
 
 HOROSCOPE_URL = "https://freehoroscopeapi.com/api/v1/get-horoscope/daily"
 KST = timezone(timedelta(hours=9))
@@ -37,7 +39,26 @@ SIGN_INFO = {code: {"code": code, "name": name, "symbol": symbol, "period": peri
 
 # 같은 별자리를 여러 사람이 동시에 열어도 번역은 한 번만 하도록 잠금
 translate_locks = {sign: threading.Lock() for sign in SIGN_INFO}
-originals = {}
+fallbacks = {}
+# Original Korean readings for days when the translation service is unavailable.
+READINGS = {
+    "aries": ("먼저 내딛는 한 걸음", "미뤄 두었던 일을 시작하기 좋은 날이에요.", "속도를 조금 늦추면 놓쳤던 기회가 보여요."),
+    "taurus": ("차곡차곡 쌓이는 결실", "익숙한 일에서 뜻밖의 성과가 나타나요.", "작은 습관을 바꾸면 하루가 한결 편안해져요."),
+    "gemini": ("대화가 여는 기회", "짧은 안부가 반가운 소식으로 돌아올 수 있어요.", "다른 사람의 이야기에 아이디어가 숨어 있어요."),
+    "cancer": ("마음이 쉬어 가는 날", "가까운 사람과 시간을 보내면 기운을 되찾아요.", "혼자만의 시간이 복잡한 생각을 정리해 줘요."),
+    "leo": ("빛나는 존재감", "자신 있게 꺼낸 의견에 힘이 실려요.", "주변의 공을 알아주면 내 매력도 함께 빛나요."),
+    "virgo": ("작은 발견의 힘", "세심하게 살핀 덕분에 좋은 선택을 할 수 있어요.", "완벽함을 내려놓으면 일에 속도가 붙어요."),
+    "libra": ("균형을 찾는 순간", "서로 다른 의견 사이에서 좋은 답을 찾게 돼요.", "오늘은 내 마음에 더 귀를 기울여도 좋아요."),
+    "scorpio": ("집중이 만드는 변화", "하나에 깊이 몰입하기 좋은 날이에요.", "익숙한 문제를 새 각도로 보면 실마리가 풀려요."),
+    "sagittarius": ("새로운 길의 설렘", "처음 만나는 사람에게서 배울 점을 발견해요.", "낯선 풍경이 새로운 계획에 영감을 줘요."),
+    "capricorn": ("꾸준함의 보상", "쌓아 온 노력이 눈에 보이기 시작해요.", "목표를 작게 나누면 막막함이 사라져요."),
+    "aquarius": ("틀을 깨는 영감", "엉뚱해 보이던 생각이 멋진 제안이 될 수 있어요.", "협업에서 나만의 강점을 발견할 수 있어요."),
+    "pisces": ("직감이 전하는 힌트", "문득 떠오른 생각이 길잡이가 되어 줘요.", "마음을 움직이는 일에 집중하면 활력이 생겨요."),
+}
+TIPS = ("오늘 하고 싶은 한 가지를 적어 보세요.", "점심 후엔 잠깐 산책하며 여유를 찾아보세요.",
+        "고마웠던 사람에게 짧은 메시지를 보내 보세요.", "오후에는 가장 중요한 일에 시간을 남겨 두세요.",
+        "오래 묵힌 계획을 다시 펼쳐 보세요.", "저녁에는 좋아하는 음악으로 하루를 마무리해 보세요.",
+        "작은 성취도 잊지 말고 스스로 칭찬해 주세요.")
 
 
 class ZodiacData(BaseModel):
@@ -76,33 +97,47 @@ def fetch_horoscope(sign):
     return text
 
 
-def get_today_horoscope(sign):
-    """오늘(한국 날짜) 운세. 저장된 번역이 있으면 그대로, 없으면 가져와서 번역 후 저장"""
+def korean_only(text):
+    return bool(text and is_korean(text) and not re.search(r"[a-zA-Z]", text))
+
+
+def fortune_title(sign, text):
+    for words, title in [
+        (("사랑", "연애", "인연"), "💗 마음이 닿는 순간"),
+        (("금전", "재물", "지출"), "🪙 오늘의 금전운"),
+        (("직장", "업무", "목표"), "🎯 일과 성취"),
+        (("친구", "대화", "동료"), "💬 사람과의 연결"),
+        (("휴식", "여유", "건강"), "🌿 나를 돌보는 시간"),
+    ]:
+        if any(word in text for word in words):
+            return title
+    return "✨ " + READINGS[sign][0]
+
+
+def daily_reading(sign):
     today = datetime.now(KST).date()
-    saved = query_one("SELECT text_ko FROM horoscopes WHERE sign=%s AND fortune_date=%s", (sign, today))
-    if saved:
-        return saved["text_ko"]
     with translate_locks[sign]:
         saved = query_one("SELECT text_ko FROM horoscopes WHERE sign=%s AND fortune_date=%s", (sign, today))
-        if saved:   # 기다리는 동안 다른 요청이 이미 번역해 둔 경우
-            return saved["text_ko"]
-        try:
-            if sign in originals and originals[sign][0] == today:
-                return originals[sign][1]
-            text_en = fetch_horoscope(sign)
-        except Exception as e:
-            print("운세 API 실패:", e)
-            raise HTTPException(502, "운세를 불러오지 못했습니다.")
-        try:
-            text_ko = translate_to_korean(text_en, SIGN_INFO[sign]["name"])
-        except Exception as e:
-            print("운세 번역 실패:", e)
-            originals[sign] = (today, "영문 원문 · " + text_en)
-            return originals[sign][1]
-        execute("INSERT INTO horoscopes (sign, fortune_date, text_en, text_ko) VALUES (%s,%s,%s,%s) "
-                "ON DUPLICATE KEY UPDATE text_en=VALUES(text_en), text_ko=VALUES(text_ko)",
-                (sign, today, text_en, text_ko))
-        return text_ko
+        if saved and korean_only(saved["text_ko"]):
+            return saved["text_ko"], "번역 운세"
+
+        if time.monotonic() >= fallbacks.get(sign, 0):
+            try:
+                original = fetch_horoscope(sign)
+                text = translate_to_korean(original, SIGN_INFO[sign]["name"])
+                if not korean_only(text):
+                    raise ValueError("한국어 번역 확인 실패")
+            except Exception as error:
+                print("별자리 운세 대체 콘텐츠 사용", type(error).__name__)
+                fallbacks[sign] = time.monotonic() + 900
+            else:
+                execute("INSERT INTO horoscopes (sign, fortune_date, text_en, text_ko) VALUES (%s,%s,%s,%s) "
+                        "ON DUPLICATE KEY UPDATE text_en=VALUES(text_en), text_ko=VALUES(text_ko)",
+                        (sign, today, original, text))
+                return text, "번역 운세"
+
+        seed = today.toordinal() + list(SIGN_INFO).index(sign)
+        return READINGS[sign][1 + seed % 2] + " " + TIPS[seed % len(TIPS)], "뮤스 자체 운세"
 
 
 def register_horoscope(app, get_login_user):
@@ -115,7 +150,9 @@ def register_horoscope(app, get_login_user):
     def daily(sign: str):
         if sign not in SIGN_INFO:
             raise HTTPException(400, "없는 별자리입니다.")
-        return {"sign": SIGN_INFO[sign], "text": get_today_horoscope(sign)}
+        text, source = daily_reading(sign)
+        return {"sign": SIGN_INFO[sign], "text": text, "source": source,
+                "title": fortune_title(sign, text), "date": str(datetime.now(KST).date())}
 
     @app.put("/api/me/zodiac")
     def set_my_zodiac(data: ZodiacData, request: Request):
@@ -132,5 +169,4 @@ def register_horoscope(app, get_login_user):
         sign = user.get("zodiac")
         if sign not in SIGN_INFO:
             return {"sign": None}
-        return {"sign": SIGN_INFO[sign], "date": str(datetime.now(KST).date()),
-                "text": get_today_horoscope(sign)}
+        return daily(sign)

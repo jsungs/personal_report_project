@@ -14,17 +14,14 @@ def run():
         page.on('pageerror', lambda err: errors.append(str(err)))
         api = page.request
         page.goto(BASE + '/news/metro.html')
-        page.wait_for_selector('#loopStations [data-station]')
+        page.wait_for_selector('.route-stop')
         assert page.locator('#metroHome').is_visible()
-        assert page.locator('#metroMap .m-label').first.evaluate(
-            'e => e.getBoundingClientRect().height >= 14')
-        for label in page.locator('#metroMap .m-label').all():
+        assert page.locator('.route-menu .story-btn').count()==4
+        for label in page.locator('.route-menu .story-btn').all():
             rect = label.bounding_box()
             assert 0 <= rect['x'] and rect['x'] + rect['width'] <= 390
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-        page.locator('#mobileStations button').first.click()
-        page.wait_for_selector('#listPanel .metro-item')
-        hot = page.locator('#hotStations [data-station]').evaluate_all('els=>els.map(e=>+e.dataset.station)')
+        hot = page.locator('[data-route=hot] [data-station]').evaluate_all('els=>els.map(e=>+e.dataset.station)')
         page.goto(BASE + '/news/index.html')
         page.wait_for_selector('.feed-tile')
         credentials = dict(username='rank_' + secrets.token_hex(5), password=secrets.token_hex(12))
@@ -36,8 +33,8 @@ def run():
         try:
             page.wait_for_selector('#metroDialog[open]')
             frame = page.frame_locator('#metroFrame')
-            frame.locator('#loopStations [data-station]').first.wait_for()
-            assert frame.locator('#hotStations [data-station]').evaluate_all('els=>els.map(e=>+e.dataset.station)') == hot
+            frame.locator('.route-canvas [data-station]').first.wait_for()
+            assert frame.locator('[data-route=hot] [data-station]').evaluate_all('els=>els.map(e=>+e.dataset.station)') == hot
             page.click('#metroClose')
             rows = api.get(BASE + '/api/news').json()
             seed = next(a for a in rows if a['tags'] and a['id'] not in hot)
@@ -80,9 +77,11 @@ def run():
             trip = page.evaluate('JSON.parse(sessionStorage["mews.trip."+new URLSearchParams(location.search).get("trip")])')
             assert trip['key']==seed['category']
             page.click('#tripMap')
-            frame.locator('.metro-item[aria-current=true]').wait_for()
-            assert set(frame.locator('.metro-item').evaluate_all('els=>els.map(e=>+e.dataset.id)')) <= {a['id'] for a in rows if tag in a['tags'] and a['category']==seed['category']}
-            assert '읽음' in frame.locator('.metro-item[aria-current=true]').inner_text()
+            frame.locator('#stationCard').wait_for()
+            assert int(frame.locator('#stationCard').get_attribute('data-id')) == selected
+            visible=frame.locator('[data-route="'+seed['category']+'"] [data-station]').evaluate_all('els=>els.map(e=>+e.dataset.station)')
+            assert selected in visible
+            assert set(visible)<={a['id'] for a in rows if a['category']==seed['category']}
             page.click('#metroClose')
             page.click('#mobileMenu')
             page.click('#myPage')

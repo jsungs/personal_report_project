@@ -1,135 +1,133 @@
 import { useLayoutEffect, useRef } from 'react'
-import { lineInfo, myTagText, timeAgo, comma } from './metroData.js'
-
-// =======================================================
-// 🚇 역 카드 (동그라미를 누르면 역 근처에 열림)
-//  - 기사 제목만 크게 (요약은 상세 화면에서만)
-//  - 지하철 표지판: ‹ 이전 기사 | 3 / 6 | 다음 기사 ›
-//  - 내 태그 · 출처 · 시간 · 조회수
-//  - [기사 보기] [나중에]
-// =======================================================
+import { shortText, timeAgo, comma } from './metroData'
+import { catColor } from '../news/util'
 
 export default function StationCard({
   d,
   card,
-  mode,
+  options,
+  onTransfer,
+  error,
   saved,
-  stageRef,
   onGo,
   onClose,
   onOpen,
   onLater,
 }) {
-  const cardRef = useRef(null)
+  const ref = useRef(null)
   const id = card.ids[card.index]
-  const a = d.find(id)
-  const info = lineInfo(card.line, mode, '')
-  const prev = card.ids[card.index - 1]
-  const next = card.ids[card.index + 1]
-  const rank = card.line === 'hot' ? ' · ' + (card.index + 1) + '위' : ''
+  const article = d.find(id)
 
-  // 카드를 역 바로 아래(공간이 없으면 위)에 놓기
-  useLayoutEffect(
-    function () {
-      const box = cardRef.current
-      const stage = stageRef.current.getBoundingClientRect()
-      const station = document.getElementById('st-' + card.line + '-' + id)
-      const w = box.offsetWidth
-      const h = box.offsetHeight
-      let x = (stage.width - w) / 2
-      let y = 60
-      if (station) {
-        const r = station.getBoundingClientRect()
-        x = r.left + r.width / 2 - stage.left - w / 2
-        y = r.bottom - stage.top + 12
-        if (y + h > stage.height - 8) y = r.top - stage.top - h - 12
-      }
-      x = Math.max(10, Math.min(stage.width - w - 10, x))
-      y = Math.max(50, Math.min(stage.height - h - 8, y))
-      box.style.left = x + 'px'
-      box.style.top = y + 'px'
-    },
-    [id, card.line],
-  )
-
-  const tags = myTagText(a, d.myTags)
-
+  const prev = d.find(card.ids[card.index - 1])
+  const next = d.find(card.ids[card.index + 1])
+  useLayoutEffect(() => {
+    const dialog = ref.current
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
   return (
-    <div
+    <dialog
+      ref={ref}
       id="stationCard"
+      className="metro-card"
       data-id={id}
       data-line={card.line}
-      ref={cardRef}
-      className="metro-card"
+      style={{ '--cat': catColor(article.category) }}
+      onCancel={(e) => {
+        e.preventDefault()
+        onClose()
+      }}
+      aria-labelledby="stationTitle"
     >
-      <button type="button" className="metro-x" onClick={onClose} title="닫기">
-        ✕
-      </button>
-      <div className="metro-card-title">
-        {d.isRead(id) ? '✓ ' : ''}
-        {a.title}
-      </div>
-      <div className="metro-card-line" style={{ color: info.color }}>
-        {info.name}
-        {rank}
-      </div>
-
-      {/* 지하철 표지판 */}
-      <div className="metro-sign" style={{ background: info.color }}>
-        <span
-          onClick={function () {
-            onGo(-1)
-          }}
-          style={{ opacity: prev ? 1 : 0.55 }}
-        >
-          ‹ {prev ? d.find(prev)?.title : '시점'}
-        </span>
-        <strong style={{ borderColor: info.color, color: info.color }}>
-          {card.index + 1} / {card.ids.length}
-        </strong>
-        <span
-          onClick={function () {
-            onGo(1)
-          }}
-          style={{ textAlign: 'right', opacity: next ? 1 : 0.55 }}
-        >
-          {next ? d.find(next)?.title : '종점'} ›
-        </span>
-      </div>
-
-      {/* 태그 · 출처 · 시간 · 조회수 */}
-      <div className="metro-card-info">
-        {tags.map(function (t) {
-          return (
-            <span key={t} className="metro-tag">
-              {t}
-            </span>
-          )
-        })}
-        <span>{a.source}</span>
-        <span>{timeAgo(a.publishedAt)}</span>
-        <span>조회 {comma(a.views)}</span>
-      </div>
-
-      <div className="metro-card-btns">
+      <header className="station-face">
         <button
           type="button"
-          style={{ background: info.color, color: '#fff' }}
-          onClick={onOpen}
+          className="metro-x"
+          aria-label="기사 창 닫기"
+          onClick={onClose}
         >
-          기사 보기
+          ×
         </button>
-        <button
-          type="button"
-          className="later"
-          aria-pressed={saved}
-          onClick={function () {
-            onLater(id)
-          }}
+        <div className="metro-card-line">
+          <b>{article.category}</b>
+          {card.line === 'hot'
+            ? '핫이슈 ' + (card.index + 1) + '위'
+            : card.index + 1 + '번역'}
+        </div>
+        <h2
+          className="metro-card-title"
+          id="stationTitle"
+          aria-label={article.title}
         >
-          {saved ? '🔖 저장됨' : '🔖 나중에'}
-        </button>
+          {shortText(article.title, 22)}
+        </h2>
+        <div className="metro-card-info">
+          {article.source} · {timeAgo(article.publishedAt)} · 조회{' '}
+          {comma(article.views)}
+        </div>
+      </header>
+      <div className="station-body">
+        {article.tags.length > 0 && (
+          <div className="station-tags">
+            {article.tags.map((t) => (
+              <span key={t}>#{t}</span>
+            ))}
+          </div>
+        )}
+        {options.length > 0 && (
+          <section className="transfer-options">
+            <h3>⇄ 환승 기사</h3>
+            {options.map((stop) => (
+              <button
+                key={stop.key}
+                onClick={() => onTransfer(stop)}
+                style={{ '--destination': catColor(d.find(stop.id).category) }}
+              >
+                <strong>
+                  {stop.name === 'hot' ? '핫이슈' : stop.name} {stop.index + 1}
+                  번 · {stop.reason}
+                </strong>
+                <span>{shortText(d.find(stop.id).title, 28)}</span>
+              </button>
+            ))}
+          </section>
+        )}
+        {error && <p role="alert">{error}</p>}
+        <div className="station-nav">
+          <button
+            type="button"
+            disabled={!prev}
+            title={prev?.title}
+            onClick={() => onGo(-1)}
+          >
+            ← 이전역
+          </button>
+          <strong>
+            {card.index + 1} / {card.ids.length}
+          </strong>
+          <button
+            type="button"
+            disabled={!next}
+            title={next?.title}
+            onClick={() => onGo(1)}
+          >
+            다음역 →
+          </button>
+        </div>
+        <div className="metro-card-btns">
+          <button type="button" onClick={onOpen}>
+            기사 보기
+          </button>
+          <button
+            type="button"
+            className="later"
+            aria-pressed={saved}
+            onClick={() => onLater(id)}
+          >
+            {saved ? '★ 북마크 해제' : '☆ 북마크'}
+          </button>
+        </div>
       </div>
-    </div>
+    </dialog>
   )
 }

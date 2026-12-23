@@ -3,11 +3,10 @@ import os
 import time
 from unittest.mock import patch, Mock
 
-import bus
 import horoscope
 import weather
 
-keys = {"WEATHER_API_KEY": "weather-test", "BUS_API_KEY": "bus-test",
+keys = {"WEATHER_API_KEY": "weather-test",
         "HOROSCOPE_API_KEY": "stars-test"}
 with patch.dict(os.environ, keys), patch("requests.get") as get:
     response = Mock()
@@ -28,8 +27,5 @@ with patch.dict(os.environ, keys), patch("requests.get") as get:
     response.json.return_value = {"horoscope": "hello"}
     assert horoscope.fetch_horoscope("aries") == "hello"
     assert get.call_args.kwargs["headers"]["X-Api-Key"] == "stars-test"
-    response.content = b"<msg><itemList><rtNm>104</rtNm></itemList></msg>"
-    assert bus._api_items("stationinfo", "getStationByUid", {"arsId": "02005"})[0]["rtNm"] == "104"
-    assert get.call_args.kwargs["params"]["ServiceKey"] == "bus-test"
-    assert get.call_count == 3
-print("PASS environment credentials for weather, bus and horoscope")
+    assert get.call_count == 2
+print("PASS environment credentials for weather and horoscope")
