@@ -4,6 +4,8 @@ import os
 import json
 import hashlib
 import re
+import threading
+import requests
 from article_text import article_text
 from openai import OpenAI
 
@@ -72,14 +74,50 @@ summary_client = client.with_options(
 )
 
 
+def load_summary_model():
+    """질문 없이 요약 모델만 메모리에 올리고, 10분 동안 내리지 않게 한다."""
+    url = os.getenv("SUMMARY_OLLAMA_URL", OLLAMA_URL).rstrip("/") + "/api/generate"
+    model = os.getenv("SUMMARY_MODEL", LLM_MODEL)
+    requests.post(url, json={"model": model, "keep_alive": "10m"}, timeout=180).raise_for_status()
+    return model
+
+
+def keep_summary_model():
+    """서버가 켜질 때 요약 모델을 불러오고 계속 유지한다. 돌려준 Event를 set하면 멈춘다.
+    10분이 지나면 내려가므로 4분마다 다시 알린다. 서버를 끄면 10분 안에 저절로 내려간다."""
+    stop = threading.Event()
+
+    def work():
+        ready = None
+        while not stop.is_set():
+            try:
+                model = load_summary_model()
+                if ready is not True:
+                    print("요약 모델 준비 완료:", model, flush=True)
+                ready = True
+            except requests.RequestException as error:
+                if ready is not False:
+                    print("요약 모델을 불러오지 못했습니다. 1분마다 다시 시도합니다:", type(error).__name__, flush=True)
+                ready = False
+            stop.wait(240 if ready else 60)
+
+    if os.getenv("SUMMARY_KEEP_LOADED", "1") == "1":
+        threading.Thread(target=work, daemon=True).start()
+    return stop
+
+
+SUMMARY_LINES = 3   # AI 핵심 요약의 줄 수
+
+
 def summary_key(body):
-    return "MEWS/5 " + hashlib.sha256((body or "").encode()).hexdigest()
+    # 요약 방식을 바꾸면 번호를 올린다. 번호가 다른 예전 요약은 다시 만든다
+    return "MEWS/7 " + hashlib.sha256((body or "").encode()).hexdigest()
 
 
 def brief_summary(text, body):
     """요약 방식이나 본문이 바뀐 경우 오래된 캐시를 무시한다."""
     header, _, content = (text or "").partition("\n")
-    if header == summary_key(body) and len(content.splitlines()) == 5:
+    if header == summary_key(body) and 1 <= len(content.splitlines()) <= SUMMARY_LINES:
         return content
     return None
 
@@ -93,8 +131,12 @@ def summary_sentences(body):
     # 인터뷰 질문이나 사진 설명이 한 줄을 차지하지 않게 한다.
     facts = [s for s in rows if not s.rstrip(' "\'”’」』').endswith(("?", "？"))
              and not re.search(r"(?:사진[=＝]|기자\s*[\w.+-]+@|제공\s*$|^관련기사\s*)", s)]
-    if len(facts) >= 5:
+    if len(facts) >= SUMMARY_LINES:
         rows = facts
+    # 줄 수가 적으므로 문장이 아닌 소제목(예: '1억 달러 계약 체결')이 자리를 차지하지 않게 한다.
+    sentences = [s for s in rows if s.rstrip(' "\'”’」』)').endswith((".", "다", "요"))]
+    if len(sentences) >= SUMMARY_LINES:
+        rows = sentences
     detailed = [s for s in rows if len(s) >= 28 or re.search(r"\d", s)]
     if len(detailed) >= 5:
         rows = detailed
@@ -117,29 +159,29 @@ def summary_sentences(body):
 
 
 def summarize_article(title, body):
-    """핵심 사건과 구체적 근거를 담은 서로 다른 다섯 문장을 고른다."""
+    """핵심 사건과 구체적 근거를 담은 원문 문장 세 개를 고른다."""
     rows = summary_sentences(body)
-    extract = len(rows) >= 5
-    if extract:
-        source = {str(i): line for i, line in enumerate(rows, start=1)}
-        item = {"type": "integer", "enum": list(range(1, len(rows) + 1))}
-        task = ("제목의 핵심을 설명하는 원문 문장 번호를 정확히 5개 고른다. "
-                "사건의 주체와 결과를 먼저 파악하고, 시점과 장소, 구체적인 수치와 근거, "
-                "원인과 배경, 당사자의 입장이나 향후 영향이 드러나는 문장을 우선한다. "
-                "단순한 제목 반복, 같은 내용, 광고, 사진 설명, 단독으로 의미가 모호한 문장은 제외한다. "
-                "lines 배열에는 서로 다른 문장 번호를 중요도 순으로 정수로 넣는다.")
-    else:
-        source = body[:3000]
-        item = {"type": "string"}
-        task = ("기사의 주요 사실을 정확히 5개의 한국어 문장으로 나눈다. 주체와 사건, "
-                "시점과 배경, 주요 수치와 구체적 근거, 당사자의 입장, 결과와 후속 조치 중 "
-                "원문에 명시된 사실만 골라 담는다. 수치와 고유명사를 보존하고 "
-                "추정이나 반복을 피한다. lines에 번호 없이 한 문장씩 넣는다.")
+    if len(rows) > SUMMARY_LINES:
+        rows = pick_sentences(title, rows)
+    # 본문이 세 문장 이하면 고를 것이 없으므로 AI를 부르지 않고 그대로 보여 준다.
+    lines = [" ".join(article_text(line).split()) for line in rows]
+    return "\n".join(line for line in lines if line) or None
+
+
+def pick_sentences(title, rows):
+    """AI에게 문장 번호를 고르게 한다. 원문 문장을 그대로 쓰므로 없는 내용이 생기지 않는다."""
     schema = {
         "type": "object",
-        "properties": {"lines": {"type": "array", "items": item, "minItems": 5, "maxItems": 5}},
+        "properties": {"lines": {"type": "array", "items": {"type": "integer", "enum": list(range(1, len(rows) + 1))},
+                                 "minItems": SUMMARY_LINES, "maxItems": SUMMARY_LINES}},
         "required": ["lines"], "additionalProperties": False,
     }
+    task = (f"제목의 핵심을 설명하는 원문 문장 번호를 정확히 {SUMMARY_LINES}개 고른다. "
+            "사건의 주체와 결과를 먼저 파악하고, 시점과 장소, 구체적인 수치와 근거, "
+            "원인과 배경, 당사자의 입장이나 향후 영향이 드러나는 문장을 우선한다. "
+            "단순한 제목 반복, 같은 내용, 광고, 사진 설명, 단독으로 의미가 모호한 문장은 제외한다. "
+            "lines 배열에는 서로 다른 문장 번호를 중요도 순으로 정수로 넣는다.")
+    source = {str(i): line for i, line in enumerate(rows, start=1)}
     response = summary_client.chat.completions.create(
         model=os.getenv("SUMMARY_MODEL", LLM_MODEL),
         messages=[
@@ -151,28 +193,23 @@ def summarize_article(title, body):
             "name": "article_summary", "strict": True, "schema": schema,
         }},
         temperature=0,
-        max_tokens=80 if extract else 480,
+        max_tokens=80,
     )
     lines = json.loads(response.choices[0].message.content)["lines"]
-    if not isinstance(lines, list) or len(lines) != 5:
-        return None
-    if extract:
-        if not all(type(i) is int and 1 <= i <= len(rows) for i in lines):
-            return None
-        # 연도만 언급한 문장보다 조사 규모·금액·비율 등 근거가 있는 문장을 우선한다.
-        measure = re.compile(r"\d[\d,.]*\s*(?:만|억|조|천)?\s*(?:명|곳|개|원|건|가구|대|배|%|톤|㎞|㎡)")
-        evidence = [i for i, row in enumerate(rows, 1) if measure.search(row)]
-        if not evidence:
-            evidence = [i for i, row in enumerate(rows, 1) if re.search(r"\d", row)]
-        # 리드와 구체적인 근거 한 줄을 확보한 뒤 AI가 고른 순서로 채운다.
-        # 모델이 같은 번호를 반복하면 아직 사용하지 않은 원문 문장으로 보충한다.
-        priority = [1, *evidence[:1], *lines, *evidence, *range(1, len(rows) + 1)]
-        indices = list(dict.fromkeys(priority))[:5]
-        lines = [rows[i - 1] for i in sorted(indices)]
-    elif not all(isinstance(line, str) and is_korean(line) for line in lines):
-        return None
-    lines = [" ".join(article_text(line).split()) for line in lines]
-    return "\n".join(lines) if all(lines) and len(set(lines)) == 5 else None
+    if not isinstance(lines, list) or not all(type(i) is int and 1 <= i <= len(rows) for i in lines):
+        raise ValueError("요약 문장 번호가 잘못되었습니다.")
+    # 연도만 언급한 문장보다 조사 규모·금액·비율 등 근거가 있는 문장을 우선한다.
+    measure = re.compile(r"\d[\d,.]*\s*(?:만|억|조|천)?\s*(?:명|곳|개|원|건|가구|대|배|%|톤|㎞|㎡)")
+    evidence = [i for i, row in enumerate(rows, 1) if measure.search(row)]
+    if not evidence:
+        evidence = [i for i, row in enumerate(rows, 1) if re.search(r"\d", row)]
+    # 첫 문장(리드) 다음에 AI가 고른 순서로 채운다.
+    # 모델이 같은 번호를 반복하면 아직 사용하지 않은 원문 문장으로 보충한다.
+    indices = list(dict.fromkeys([1, *lines, *evidence, *range(1, len(rows) + 1)]))[:SUMMARY_LINES]
+    # 구체적인 근거가 한 줄도 없으면 마지막 줄을 근거 문장으로 바꾼다.
+    if evidence and not set(indices) & set(evidence):
+        indices[-1] = evidence[0]
+    return [rows[i - 1] for i in sorted(indices)]
 
 
 def translate_to_korean(text, sign_name=""):
@@ -183,9 +220,11 @@ def translate_to_korean(text, sign_name=""):
     # 지시문을 user 메시지에 넣고 '영어: / 한국어:' 형식으로 물어봄
     sign_rule = f" 별자리 이름은 '{sign_name}'로 쓰세요." if sign_name else ""
     prompt = (f"다음 영어 별자리 운세를 자연스러운 한국어 존댓말로 번역하세요.{sign_rule} "
-              f"설명 없이 번역문만 쓰세요.\n\n영어:\n{text[:2000]}\n\n한국어:")
-    for temperature in (0, 0.3):   # 한국어가 아니면 한 번 더 시도
-        response = client.with_options(timeout=3, max_retries=0).chat.completions.create(
+              f"영어 단어를 남기지 말고 모두 한국어로 옮기세요. 설명 없이 번역문만 쓰세요.\n\n영어:\n{text[:2000]}\n\n한국어:")
+    best = None
+    for temperature in (0, 0.3):   # 한국어가 아니거나 영어 단어가 섞였으면 한 번 더 시도
+        # 기사 요약과 같은 Ollama를 쓴다. 모델을 처음 불러오는 시간이 있어 넉넉히 기다린다
+        response = summary_client.with_options(timeout=120).chat.completions.create(
             model=LLM_MODEL,
             messages=[
                 {"role": "system", "content": "당신은 영한 번역가입니다. 항상 한국어로만 답합니다."},
@@ -195,7 +234,11 @@ def translate_to_korean(text, sign_name=""):
         )
         result = (response.choices[0].message.content or "").strip()
         if is_korean(result):
-            return result
+            if not re.search(r"[a-zA-Z]", result):
+                return result
+            best = best or result
+    if best:
+        return best
     raise ValueError("한국어 번역을 받지 못했습니다.")
 
 

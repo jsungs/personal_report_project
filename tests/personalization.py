@@ -42,6 +42,7 @@ with TestClient(app) as guest:
     names = [y['name'], x['name']]
     assert call(a, 'me/tags', 'PUT', dict(tags=names)) == names
     call(a, 'me/tags', 'PUT', dict(tags=[x['name'], 'missing-test-tag']), 400)
+    call(a, 'me/tags', 'PUT', dict(tags=[]), 400)
     assert call(a, 'me/tags') == names
     call(b, 'me/tags', 'PUT', dict(tags=[z['name']]))
     assert call(a, 'ads/me')['tag_name'] == names[0]

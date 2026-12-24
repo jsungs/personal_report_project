@@ -47,7 +47,7 @@ export default function LoginPage({ initialMode, close, detail }) {
         <button disabled={busy} aria-label="닫기" onClick={close}>×</button>
       </div>
       <h2 id="authTitle">{title}</h2>
-      <p id="authHint">{signup ? '가입 후 관심 태그를 선택할 수 있어요.' : '내 관심사에 맞는 뉴스를 확인하세요.'}</p>
+      <p id="authHint">{signup ? '가입 후 관심 태그를 1개 이상 골라 주세요.' : '내 관심사에 맞는 뉴스를 확인하세요.'}</p>
       <form onSubmit={submit}>
         <label>아이디
           <input name="username" required maxLength={50} autoComplete="username" />

@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { useState, useEffect } from 'react'
 import { api, useData } from './hooks'
 import { Life, Market } from './Panels'
-import { Feed, Member, Profile } from './Feed'
+import { Feed, Member, Profile, TagGate } from './Feed'
 import Detail from './Detail'
 import LoginPage from '../components/LoginPage'
 import Metro from '../metro/MetroPage'
@@ -154,6 +154,17 @@ function App({ user }) {
       loadError ? <p role="alert">{loadError} <button className="btn-gray" onClick={refresh}>다시 시도</button></p> :
       <div className="rail-loading" role="status" aria-label="노선도 준비 중"><i/></div>
     )
+  // 회원은 관심 태그가 1개 이상 있어야 한다. 고를 태그가 하나도 없으면 막지 않는다
+  if (user && !tagError && !choiceError) {
+    if (!tags || !choices)
+      return (
+        <p className="container sub-text" role="status">
+          뉴스를 불러오는 중…
+        </p>
+      )
+    if (!tags.length && choices.length)
+      return <TagGate choices={choices} save={props.save} error={error} />
+  }
   return (
     <>
       <header className="navbar">

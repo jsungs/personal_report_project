@@ -6,8 +6,7 @@ from unittest.mock import patch, Mock
 import horoscope
 import weather
 
-keys = {"WEATHER_API_KEY": "weather-test",
-        "HOROSCOPE_API_KEY": "stars-test"}
+keys = {"WEATHER_API_KEY": "weather-test"}
 with patch.dict(os.environ, keys), patch("requests.get") as get:
     response = Mock()
     get.return_value = response
@@ -24,8 +23,9 @@ with patch.dict(os.environ, keys), patch("requests.get") as get:
     assert result["provider"] == "WeatherAPI" and result["now"]["temp"] == 5
     assert get.call_args.kwargs["params"]["key"] == "weather-test"
     assert get.call_args.kwargs["params"]["q"] == "35.18,129.08"
-    response.json.return_value = {"horoscope": "hello"}
+    response.json.return_value = {"data": {"horoscope": "hello"}}
     assert horoscope.fetch_horoscope("aries") == "hello"
-    assert get.call_args.kwargs["headers"]["X-Api-Key"] == "stars-test"
+    assert get.call_args.args[0] == horoscope.HOROSCOPE_URL
+    assert get.call_args.kwargs["params"] == {"sign": "aries"}
     assert get.call_count == 2
-print("PASS environment credentials for weather and horoscope")
+print("PASS weather credentials and keyless horoscope")

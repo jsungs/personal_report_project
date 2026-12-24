@@ -54,6 +54,7 @@ def run():
         assert call(user,'/api/ads/me')['tag_code'] == 'default'
         assert call(user,'/api/me/tags','PUT',{'tags':tags[:2]}) == tags[:2]
         call(user,'/api/me/tags','PUT',{'tags':tags[:6]},400)
+        call(user,'/api/me/tags','PUT',{'tags':[' ']},400)   # 관심 태그는 1개 이상 필수
         call(user,'/api/me/tags','PUT',{'tags':['없는태그']},400)
         assert call(user,'/api/ads/me')['tag_name'] == tags[0]
         assert call(user,'/api/ads/me?rotate=true')['tag_name'] in tags[:2]   # 관심 태그 중 하나를 무작위로 고름

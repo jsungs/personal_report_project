@@ -55,7 +55,7 @@ def run():
                 page.goto(HOME)
                 popup.wait_for()
                 expected = page.locator(".interest-grid a").evaluate_all(
-                    "els=>els.filter(e=>parseFloat(e.querySelector('b').textContent)>0).map(e=>e.title)")
+                    "els=>els.map(e=>e.title)")
                 assert popup.locator(".feed-title").inner_text() == expected[0 if draw == 0 else -1]
                 if draw == 0:
                     popup.locator("button").click()

@@ -211,10 +211,10 @@ export default function Detail({
               <Tags tags={a.tags} />
             </div>
           </header>
-          <Summary article={a} ad={ad} />
           <div className="detail-content" style={{ fontSize: font }}>
             {a.content?.replace(/^\s*광고\s*$/gm, '').trim()}
           </div>
+          <Summary article={a} ad={ad} />
           {tools('Bottom')}
           {trip && <MetroNextStation {...{ ids, index, href, back, rows }} />}
         </article>

@@ -34,13 +34,18 @@ def run():
         page.click("#authDialog form button")
         page.wait_for_selector("#welcome[open]")
         try:
-            page.click("#skipTags")
+            assert page.locator("#applyTags").is_disabled() and not page.locator("#interests").count()
+            for _ in range(3):
+                page.keyboard.press("Escape")
+            assert page.locator("#welcome[open]").count() == 1
+            page.locator("#welcomeTags button").first.click()
+            page.click("#applyTags")
             bars = page.locator("#interests button b")
             bars.first.wait_for()
             assert bars.all_text_contents() == ["25%"] * 4
             assert page.locator("#interests h3").last.inner_text() == "추천 기사"
-            picks = page.locator("#interests a b")
-            assert picks.all_text_contents() == ["25%"] * 4
+            picks = page.locator("#interests .interest-grid a")
+            assert picks.count() == 4 and all(page.locator("#interests .pick-cat").all_text_contents())
             page.locator("#interests button").first.click()
             page.locator(".story-btn").filter(has_text="경제").click()
             assert bars.all_text_contents() == ["25%"] * 4
@@ -55,7 +60,6 @@ def run():
             bars.first.wait_for()
             assert bars.all_text_contents() == ["100%", "0%", "0%", "0%"]
             assert picks.count() == 4
-            assert sum(Decimal(t[:-1]) for t in picks.all_text_contents()) == 100
             assert not page.locator(f'#interests a[href$="id={opened}"]').count()
             articles = api.get(BASE + "/api/news").json()
             for section in sorted({"정치","경제","사회","문화"} - {first})[:2]:
