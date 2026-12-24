@@ -2,7 +2,7 @@
 from fastapi import HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from datetime import datetime
-from recommend import MODEL, rank, recommended_items, weights_for
+from recommend import MODEL, rank, recommended_items, tag_interest, weights_for
 
 from uuid import UUID, uuid4
 from typing import Literal
@@ -12,6 +12,7 @@ from tags_data import TAGS
 from llm import brief_summary
 from article_text import article_text
 from tagger import tag_untagged_articles
+from trends import sample_history, sample_rows, tag_trends, window_start
 
 CATEGORIES = ['정치', '사회', '경제', '문화']
 MAX_USER_TAGS = 5
@@ -455,6 +456,59 @@ def register_news(app, get_login_user, get_admin_user):
                                   '(SELECT 1 FROM article_tags t WHERE t.article_id=a.id)')['n'],
             'demo': query_one('SELECT COUNT(*) AS n FROM articles WHERE is_demo=1')['n'],
         }
+
+    @app.get('/api/admin/tag-interest')
+    def admin_tag_interest(request: Request, days: int = Query(30, ge=0, le=365), sample: bool = False):
+        """회원 전체의 태그별 관심도. days=0이면 전체 기간, sample=true면 DB 대신 예시 데이터"""
+        get_admin_user(request)
+
+        def result(history, selected):
+            members, rows = tag_interest(history)
+            return {'days': days, 'sample': sample, 'members': members,
+                    'items': [dict(row, selected=selected.get(row['tag'], 0)) for row in rows]}
+
+        if sample:
+            return result(*sample_history(days))
+        history = query_all('''
+            SELECT h.user_id, IF(r.article_id IS NULL,0,r.read_count) AS `reads`,
+                   COALESCE(r.seconds_read,0) AS seconds, s.article_id IS NOT NULL AS saved,
+                   GREATEST(0,COALESCE(TIMESTAMPDIFF(HOUR,r.read_at,NOW()),0))/24e0 AS read_days,
+                   GREATEST(0,COALESCE(TIMESTAMPDIFF(HOUR,s.saved_at,NOW()),0))/24e0 AS save_days,
+                   (SELECT GROUP_CONCAT(n.name SEPARATOR '|') FROM article_tags t
+                    JOIN news_tags n ON n.id=t.tag_id AND n.is_active=1
+                    WHERE t.article_id=a.id) AS tags
+            FROM (SELECT user_id, article_id FROM user_reads
+                  UNION SELECT user_id, article_id FROM user_scraps) h
+            JOIN articles a ON a.id=h.article_id AND a.is_demo=0
+            LEFT JOIN user_reads r ON r.user_id=h.user_id AND r.article_id=h.article_id
+                 AND (%s=0 OR r.read_at >= NOW() - INTERVAL %s DAY)
+            LEFT JOIN user_scraps s ON s.user_id=h.user_id AND s.article_id=h.article_id
+                 AND (%s=0 OR s.saved_at >= NOW() - INTERVAL %s DAY)
+            WHERE r.article_id IS NOT NULL OR s.article_id IS NOT NULL
+        ''', (days, days, days, days))
+        selected = {row['name']: row['n'] for row in query_all(
+            'SELECT nt.name, COUNT(*) AS n FROM user_tags ut JOIN news_tags nt ON nt.id=ut.tag_id '
+            'WHERE nt.is_active=1 GROUP BY nt.id, nt.name')}
+        return result(history, selected)
+
+    @app.get('/api/admin/tag-trends')
+    def admin_tag_trends(request: Request, sample: bool = False):
+        """발행일 기준 태그별 기사 비율. 수집을 쉬었으면 마지막 기사 날짜까지 보여 준다.
+        sample=true면 DB를 쓰지 않고 예시 데이터로 계산한다"""
+        get_admin_user(request)
+        if sample:
+            today = datetime.now().date()
+            return dict(tag_trends(sample_rows(today), today), sample=True)
+        end = query_one('SELECT DATE(MAX(published_at)) AS d FROM articles '
+                        'WHERE is_demo=0 AND published_at <= NOW()')['d'] or datetime.now().date()
+        rows = query_all('''
+            SELECT a.id, DATE(a.published_at) AS day, n.name AS tag
+            FROM articles a
+            LEFT JOIN (article_tags t JOIN news_tags n ON n.id=t.tag_id AND n.is_active=1) ON t.article_id=a.id
+            WHERE a.is_demo=0 AND a.published_at >= %s AND a.published_at < %s + INTERVAL 1 DAY
+              AND a.published_at <= NOW()
+        ''', (window_start(end), end))
+        return dict(tag_trends(rows, end), sample=False)
 
     @app.get('/api/admin/articles')
     def admin_articles(request: Request, page: int = Query(1, ge=1),

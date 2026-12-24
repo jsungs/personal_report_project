@@ -1,6 +1,6 @@
 import InterestPopup from './InterestPopup'
 import { useData } from './hooks'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { catColor, saveMetroTrip, stationHref } from './util'
 
 const sections = ['정치', '경제', '사회', '문화']
@@ -23,21 +23,73 @@ function shares(items, weight) {
   for (let i = 0; i < left; i++) byRemainder[i].tenths++
   return parts
 }
-function Bar({ title, score, category }) {
+// Fixed category order keeps the similar green and pink apart around the ring.
+function Donut({ items, total, category, choose }) {
+  const [hovered, hover] = useState(null)
+  const visible = items.filter((c) => c.tenths > 0)
+  const gap = visible.length > 1 ? 8 : 0
+  const active = items.find((c) => c.name === (hovered || category))
+  const toggle = (name) => choose(category === name ? '전체' : name)
+  let start = 0
   return (
-    <span className="preference-bar" style={{ '--cat': catColor(category) }}>
-      <span>{title}</span>
-      <b>{score}%</b>
-      <span className="preference-track">
-        <i style={{ width: score + '%' }} />
-      </span>
-    </span>
+    <div className="preference-donut" onMouseLeave={() => hover(null)}>
+      <svg
+        viewBox="0 0 120 120"
+        role="img"
+        aria-label={
+          '선호 분야 비율: ' +
+          items.map((c) => c.name + ' ' + c.tenths / 10 + '%').join(', ')
+        }
+      >
+        {visible.map((c) => {
+          const offset = -start
+          start += c.tenths
+          return (
+            <circle
+              key={c.name}
+              cx="60"
+              cy="60"
+              r="48"
+              pathLength="1000"
+              transform="rotate(-90 60 60)"
+              strokeDasharray={Math.max(2, c.tenths - gap) + ' 1000'}
+              strokeDashoffset={offset}
+              style={{ stroke: catColor(c.name) }}
+              className={active && active.name !== c.name ? 'dim' : undefined}
+              onMouseEnter={() => hover(c.name)}
+              onClick={() => toggle(c.name)}
+            />
+          )
+        })}
+        <text x="60" y="55" className="donut-label">
+          {active ? active.name : '총 열람'}
+        </text>
+        <text x="60" y="74" className="donut-value">
+          {active ? active.tenths / 10 + '%' : total.toLocaleString() + '회'}
+        </text>
+      </svg>
+      <div>
+        {items.map((c) => (
+          <button
+            key={c.name}
+            aria-pressed={category === c.name}
+            onMouseEnter={() => hover(c.name)}
+            onFocus={() => hover(c.name)}
+            onBlur={() => hover(null)}
+            onClick={() => toggle(c.name)}
+          >
+            <i style={{ background: catColor(c.name) }} />
+            <span>{c.name}</span>
+            <b>{c.tenths / 10}%</b>
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }
 export default function Interests({
   user,
   rows,
-  tags,
   category,
   choose,
   hot,
@@ -57,7 +109,7 @@ export default function Interests({
     ? shares(
         sections.map((name) => ({ name })),
         (c) => counts[c.name],
-      ).sort((a, b) => b.tenths - a.tenths)
+      )
     : []
   const picks = useMemo(() => {
     const unread = rows
@@ -84,62 +136,52 @@ export default function Interests({
     e.currentTarget.href = stationHref(picks[index].id, token)
   }
   return (
-    <section className="box interests" id="interests">
+    <section
+      className="box interests"
+      id="interests"
+      aria-label="나의 뉴스 취향"
+    >
       <InterestPopup {...{ user, rows, picks, visit, blocked }} />
-      <div className="extra-head">
-        <h2>나의 뉴스 취향</h2>
-        <small>{rows[0]?.model}</small>
-      </div>
-      <p className="sub-text">
-        {tags.length
-          ? tags.map((t) => '#' + t).join('  ')
-          : '관심 태그를 고르거나 기사를 읽으면 추천에 반영됩니다.'}
-      </p>
       <div className="interest-grid">
         <div>
           <h3>선호 분야</h3>
-          <p className="sub-text" role="status">
-            {error ||
-              (!counts
-                ? '열람 기록 확인 중…'
-                : total
-                  ? '기사 열람 ' + total.toLocaleString() + '회 기준'
-                  : '첫 열람 전에는 25%씩 표시합니다.')}
-          </p>
-          {categories.map((c) => (
-            <button
-              key={c.name}
-              aria-pressed={category === c.name}
-              onClick={() => choose(category === c.name ? '전체' : c.name)}
-            >
-              <Bar title={c.name} score={c.tenths / 10} category={c.name} />
-            </button>
-          ))}
-        </div>
-        <div>
-          <h3>추천 기사</h3>
-          {picks.length > 0 && (
-            <p className="sub-text">
-              {picks[0].interest > 0
-                ? '추천 기사 ' + picks.length + '건의 관심 점수 비율'
-                : '관심 기록이 없어 최신 기사를 균등하게 표시합니다.'}
+          {(error || !total) && (
+            <p className="sub-text" role="status">
+              {error ||
+                (counts
+                  ? '첫 열람 전에는 25%씩 표시합니다.'
+                  : '열람 기록 확인 중…')}
             </p>
           )}
+          {categories.length > 0 && (
+            <Donut {...{ items: categories, total, category, choose }} />
+          )}
+        </div>
+        <div>
+          <div className="pick-head">
+            <h3>추천 기사</h3>
+            <small>{rows[0]?.model}</small>
+          </div>
+          {picks.length > 0 && !(picks[0].interest > 0) && (
+            <p className="sub-text">관심 기록이 없어 최신 기사를 표시합니다.</p>
+          )}
           {picks.length ? (
-            picks.map((a, i) => (
-              <a
-                key={a.id}
-                title={a.title}
-                href={stationHref(a.id)}
-                onClick={(e) => visit(e, i)}
-              >
-                <Bar
+            <div className="pick-list">
+              {picks.map((a, i) => (
+                <a
+                  key={a.id}
+                  className="pick-card"
+                  style={{ '--cat': catColor(a.category) }}
                   title={a.title}
-                  score={a.tenths / 10}
-                  category={a.category}
-                />
-              </a>
-            ))
+                  href={stationHref(a.id)}
+                  onClick={(e) => visit(e, i)}
+                >
+                  <span className="pick-cat">{a.category}</span>
+                  <strong>{a.title}</strong>
+                  <b className="pick-share">{a.tenths / 10}%</b>
+                </a>
+              ))}
+            </div>
           ) : (
             <p className="sub-text">아직 읽지 않은 기사가 없습니다.</p>
           )}
@@ -150,10 +192,10 @@ export default function Interests({
         <p>
           선호 분야는 네 분야의 전체 기사 열람 횟수 중 각 분야가 차지하는
           비율입니다. 같은 기사를 다시 열면 한 번 더 집계합니다. 분야 버튼은
-          목록만 필터링합니다. 추천 기사 비율은 미열람 기사 상위 4건의 관심 점수
-          합을 100%로 계산합니다. 관심 점수는 관심 태그, 열람 시간과 횟수,
-          북마크를 반영합니다. KNN은 내용과 태그, 분야가 가까운 열람·저장 기사
-          최대 5개를 비교합니다.
+          목록만 필터링합니다. 추천 기사는 아직 읽지 않은 기사 중 관심 점수가
+          가장 높은 4건입니다. 관심 점수는 관심 태그, 열람 시간과 횟수, 북마크를
+          반영합니다. KNN은 내용과 태그, 분야가 가까운 열람·저장 기사 최대 5개를
+          비교합니다.
         </p>
       </details>
     </section>

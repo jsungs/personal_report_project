@@ -110,7 +110,9 @@ def run():
             assert page.locator("#sourceLink").get_attribute("href") == hot_urls[hot_ids[0]]
             assert page.locator(".article-heading .detail-buttons").is_visible()
             assert page.locator(".bottom-tools").is_visible()
-            assert page.locator(".bottom-tools .tool-list").get_attribute("href").startswith("index.html#metro-")
+            assert page.locator(".bottom-tools .tool-list").inner_text().endswith("목록으로")
+            assert page.locator(".detail-content + #aiSummary").count() == 1
+            assert page.locator(".bottom-tools .tool-list").get_attribute("href") == "index.html"
             assert page.locator(".detail-buttons .source-link").count() == 2
             assert page.locator("#sourceLinkBottom").get_attribute("href") == hot_urls[hot_ids[0]]
             assert page.locator("#sourceLinkBottom").get_attribute("target") == "_blank"
@@ -129,6 +131,7 @@ def run():
             assert page.locator('#tripNav > *').all_text_contents() == ['← 이전역', '뉴스 노선도', '다음역 →']
             page.click('#tripMap')
             page.wait_for_selector("#metroDialog[open]")
+            frame.locator('[data-route=hot] .route-stop[aria-current=step]').click()
             frame.locator('#stationCard').wait_for()
             assert int(frame.locator('#stationCard').get_attribute('data-id')) == hot_ids[0]
             assert frame.locator('[data-route=hot] [data-station]').evaluate_all('els=>els.map(e=>+e.dataset.station)') == hot_ids

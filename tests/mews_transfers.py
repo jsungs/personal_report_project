@@ -21,17 +21,17 @@ def run():
         page.goto('http://localhost:8081/news/metro.html')
         card = page.locator('#stationCard')
         choices = card.locator('.transfer-options button')
-        for mode in ('기본','출근','퇴근','지금'):
-            page.select_option('.mode-select select',mode)
-            link = page.locator('.transfer-link path').first
+        for mode in ('출근','퇴근'):
+            page.locator('.metro-modes button').nth(['출근','퇴근'].index(mode)).click()
+            link = page.locator('.transfer-dash').first
             link.wait_for(state='attached')
             assert link.evaluate('path=>path.getTotalLength()>0 && getComputedStyle(path).stroke!=="none"')
             page.locator('[data-station="1"]').click()
             expect(choices).to_have_count(3)
-            expect(choices.filter(has_text='사회 1번')).to_contain_text('의료·보건 ↔ 생활·건강')
-            choices.filter(has_text='경제 1번').click()
+            expect(choices.filter(has_text='사회선 1번')).to_contain_text('의료·보건 ↔ 생활·건강')
+            choices.filter(has_text='경제선 1번').click()
             expect(card).to_have_attribute('data-id','2')
-            choices.filter(has_text='핫이슈 1번').click()
+            choices.filter(has_text='핫이슈선 1번').click()
             expect(card).to_have_attribute('data-id','5')
             page.keyboard.press('Escape')
             page.locator('[data-station="4"]').click()

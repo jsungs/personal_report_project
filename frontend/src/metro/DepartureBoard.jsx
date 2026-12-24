@@ -1,16 +1,11 @@
 import { useRef, useLayoutEffect } from 'react'
-import { catColor } from '../news/util'
 
-export default function DepartureBoard({
-  article,
-  rank,
-  count,
-  onSelect,
-  paused,
-}) {
+// 안내 전광판: 핫이슈선과 겹치지 않게 '지금 필요한 안내'를 번갈아 보여 줌
+export default function DepartureBoard({ items, rank, onSelect, paused }) {
   const screen = useRef(null)
+  const item = items[rank]
   useLayoutEffect(() => {
-    if (!article) return
+    if (!item) return
     const box = screen.current
     function measure() {
       const overflow = Math.max(
@@ -23,41 +18,27 @@ export default function DepartureBoard({
     observer.observe(box)
     measure()
     return () => observer.disconnect()
-  }, [article])
+  }, [item?.text])
   return (
     <button
       type="button"
       className="metro-board departure"
-      disabled={!article || paused}
-      onClick={onSelect}
-      aria-label={
-        article ? '핫이슈 ' + (rank + 1) + '위 ' + article.title : '핫이슈 없음'
-      }
+      disabled={!item || paused}
+      onClick={() => onSelect(item)}
+      aria-label={item ? item.tag + ' ' + item.text : '안내 없음'}
     >
-      <span className="departure-rank">
-        핫이슈 <b>{String(rank + 1).padStart(2, '0')}</b>
-      </span>
-      {article && (
-        <span
-          className="departure-category"
-          style={{ '--cat': catColor(article.category) }}
-        >
-          {article.category}
-        </span>
-      )}
+      <span className="departure-rank">{item?.tag}</span>
       <span className="departure-screen" ref={screen}>
-        <span key={article?.id} className="departure-headline">
-          {Array.from(article?.title || '등록된 기사가 없습니다.').map(
-            (ch, i) => (
-              <span key={i} style={{ '--delay': Math.min(i, 24) * 17 + 'ms' }}>
-                {ch}
-              </span>
-            ),
-          )}
+        <span key={item?.text} className="departure-headline">
+          {Array.from(item?.text || '등록된 기사가 없습니다.').map((ch, i) => (
+            <span key={i} style={{ '--delay': Math.min(i, 24) * 17 + 'ms' }}>
+              {ch}
+            </span>
+          ))}
         </span>
       </span>
       <span className="departure-dots">
-        {Array.from({ length: count }, (_, i) => (
+        {items.map((_, i) => (
           <i key={i} className={i === rank ? 'active' : ''} />
         ))}
       </span>

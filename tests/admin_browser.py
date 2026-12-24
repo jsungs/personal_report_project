@@ -23,7 +23,9 @@ def mock(route):
         current = min(pages, int(params['page'][0]))
         route.fulfill(json=dict(page=current, pages=pages, total=len(rows), items=rows[(current-1)*30:current*30]))
     else:
-        route.fulfill(json={'/api/me':me, '/api/admin/users':[me], '/api/admin/stats':dict(articles=len(articles)),
+        route.fulfill(json={'/api/me':me,
+                            '/api/admin/tag-trends':dict(dates=[],totals=[],series=[],rising=[],comparable=False),
+                            '/api/admin/tag-interest':dict(members=0,items=[]), '/api/admin/users':[me], '/api/admin/stats':dict(articles=len(articles)),
                             '/api/crawl/status':dict(running=False)}.get(path, []))
 
 

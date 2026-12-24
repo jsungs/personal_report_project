@@ -47,7 +47,8 @@ export function trackReading(uid, articleId) {
   localStorage.setItem(key, Date.now())
   let last = performance.now()
   let remaining = 90
-  let visible = !document.hidden
+  const canRead = () => !document.hidden && !location.hash.startsWith('#metro')
+  let visible = canRead()
   function flush() {
     const now = performance.now()
     const seconds = Math.min(remaining, Math.floor((now - last) / 1000))
@@ -69,13 +70,15 @@ export function trackReading(uid, articleId) {
   const timer = setInterval(flush, 15000)
   const visibility = () => {
     flush()
-    visible = !document.hidden
+    visible = canRead()
   }
   document.addEventListener('visibilitychange', visibility)
   window.addEventListener('pagehide', flush)
+  window.addEventListener('hashchange', visibility)
   return () => {
     clearInterval(timer)
     document.removeEventListener('visibilitychange', visibility)
     window.removeEventListener('pagehide', flush)
+    window.removeEventListener('hashchange', visibility)
   }
 }

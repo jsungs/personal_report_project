@@ -53,7 +53,8 @@ def run():
             first = page.locator(".article-byline .badge-cat").inner_text()
             page.goto(HOME)
             bars.first.wait_for()
-            assert bars.all_text_contents() == ["100%", "0%", "0%", "0%"]
+            assert sorted(bars.all_text_contents()) == ["0%", "0%", "0%", "100%"]
+            assert page.locator(".preference-donut button").filter(has_text=first).locator("b").inner_text() == "100%"
             assert picks.count() == 4
             assert sum(Decimal(t[:-1]) for t in picks.all_text_contents()) == 100
             assert not page.locator(f'#interests a[href$="id={opened}"]').count()
@@ -64,7 +65,7 @@ def run():
             page.reload()
             bars.first.wait_for()
             values = [Decimal(t[:-1]) for t in bars.all_text_contents()]
-            assert sum(values) == 100 and values[0] == Decimal("33.4")
+            assert sum(values) == 100 and sorted(values) == [0, Decimal("33.3"), Decimal("33.3"), Decimal("33.4")]
             assert not errors, errors
             print("PASS signup modal, category filters, article opens and 100% rounding")
         finally:

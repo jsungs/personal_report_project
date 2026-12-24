@@ -155,62 +155,115 @@
   min-height: 520px;
   margin: 0;
 }
-.metro-search {
+.metro-mytags {
   display: flex;
-  min-width: 0;
-  flex: 1;
   align-items: center;
-  gap: 10px;
-  border-radius: 30px;
-  background: white;
-  color: #64748b;
-  padding: 0 16px;
-  height: 42px;
-  border: 1px solid #dce2eb;
-}
-.metro-search:focus-within {
-  border-color: #334155;
-}
-.metro-search input {
+  flex: 1 1 190px;
   min-width: 0;
-  flex: 1;
-  padding: 0;
-  font-size: 15px;
-  outline: none;
-  background: transparent;
-  color: #151d2b;
+  gap: 8px;
 }
-.mode-select {
+.selected-tags {
   position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
 }
-.mode-select:after {
-  content: '';
+.tag-measure {
   position: absolute;
-  right: 17px;
-  top: 15px;
-  width: 7px;
-  height: 7px;
-  border: solid white;
-  border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
+  display: flex;
+  visibility: hidden;
+  width: max-content;
   pointer-events: none;
 }
-.mode-select select {
-  appearance: none;
-  background: #172233;
-  color: white;
-  border: none;
-  border-radius: 25px;
-  height: 42px;
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  padding: 0 34px 0 16px;
+.selected-tags span {
+  flex: none;
 }
-.mode-select option {
-  background: white;
-  color: #172233;
+.selected-tags .tag-chip {
+  padding: 6px 10px;
+  border-radius: 99px;
+  background: var(--mode-soft);
+  color: #29354c;
+}
+.selected-tags .tag-extra {
+  color: #54627a;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 620px) {
+  .metro-mytags {
+    flex: 0 0 auto;
+  }
+  .metro-mytags:has(.selected-tags) {
+    flex-basis: 100%;
+  }
+}
+.metro-mytags > button {
+  height: 39px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #192333;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex: none;
+}
+.metro-modes {
+  flex: none;
+  display: flex;
+  background: #fff;
+  border: 1px solid #e6eaf0;
+  border-radius: 999px;
+  padding: 4px;
+  gap: 4px;
+}
+.metro-modes button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 18px 0 10px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #334155;
+  background: none;
+  white-space: nowrap;
+  transition:
+    background 0.2s,
+    color 0.2s,
+    box-shadow 0.2s;
+}
+.metro-modes button > span {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--tab-soft);
+  color: var(--tab);
+}
+.metro-modes svg {
+  width: 16px;
+  height: 16px;
+}
+.metro-modes button:hover {
+  background: var(--tab-soft);
+}
+.metro-modes button[aria-pressed='true'] {
+  background: var(--tab-paint);
+  color: #fff;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--tab) 40%, transparent);
+}
+.metro-modes button[aria-pressed='true'] > span {
+  background: #ffffff33;
+  color: #fff;
 }
 .route-legend {
   display: flex;
@@ -219,6 +272,15 @@
   font-size: 13px;
   color: #475569;
   padding: 2px 6px 5px;
+}
+@media (max-height: 820px) {
+  .metro-page {
+    padding: 8px 18px 8px;
+    gap: 8px;
+  }
+  .metro-modes button {
+    height: 32px;
+  }
 }
 @media (max-width: 720px) {
   .metro-page {
@@ -233,24 +295,8 @@
     padding: 9px 12px;
     font-size: 13px;
   }
-  .metro-search {
-    padding: 0 10px;
-    gap: 6px;
-  }
-  .metro-search input {
-    font-size: 14px;
-  }
-  .metro-toolbar:has(#metroHome) .metro-search {
-    order: 3;
-    flex-basis: 100%;
-  }
-  .mode-select {
-    margin-left: auto;
-  }
-  .mode-select select {
+  .metro-modes button {
+    padding: 0 10px 0 6px;
     font-size: 13px;
-  }
-  .route-legend {
-    font-size: 12px;
   }
 }

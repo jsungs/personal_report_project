@@ -175,6 +175,16 @@ summary_slots = threading.BoundedSemaphore(2)
 summary_locks = [threading.Lock() for _ in range(64)]
 
 
+@app.get("/api/articles/{article_id}/summary")
+def cached_article_summary(article_id: int):
+    """Return a valid cached summary without generating one or recording a read."""
+    article = query_one(
+        "SELECT body, summary FROM articles WHERE id = %s AND is_demo = 0", (article_id,))
+    if not article:
+        raise HTTPException(404, "기사를 찾을 수 없습니다.")
+    return {"summary": brief_summary(article["summary"], article_text(article["body"]))}
+
+
 @app.post("/api/articles/{article_id}/summary")
 def article_summary(article_id: int):
     # 같은 기사에 대한 요청은 한 번만 생성하며, 비회원도 공개 기사만 요약한다.

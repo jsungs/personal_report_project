@@ -16,8 +16,8 @@ def run():
         page.goto(BASE + '/news/metro.html')
         page.wait_for_selector('.route-stop')
         assert page.locator('#metroHome').is_visible()
-        assert page.locator('.route-menu .story-btn').count()==4
-        for label in page.locator('.route-menu .story-btn').all():
+        assert page.locator('.line-badge').count()==5
+        for label in page.locator('.line-badge').all():
             rect = label.bounding_box()
             assert 0 <= rect['x'] and rect['x'] + rect['width'] <= 390
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -77,6 +77,7 @@ def run():
             trip = page.evaluate('JSON.parse(sessionStorage["mews.trip."+new URLSearchParams(location.search).get("trip")])')
             assert trip['key']==seed['category']
             page.click('#tripMap')
+            frame.locator(f'[aria-current=step][data-station="{selected}"]').first.click()
             frame.locator('#stationCard').wait_for()
             assert int(frame.locator('#stationCard').get_attribute('data-id')) == selected
             visible=frame.locator('[data-route="'+seed['category']+'"] [data-station]').evaluate_all('els=>els.map(e=>+e.dataset.station)')

@@ -58,6 +58,28 @@ function Modal({ id, close, children }) {
     </dialog>
   )
 }
+export function MetroDialog({ category, hash, close }) {
+  return (
+    <Modal id="metroDialog" close={close}>
+      <div className="extra-head">
+        <h2>MEWS 뉴스 노선도</h2>
+        <button className="btn-gray" id="metroClose" onClick={close}>
+          닫기 ×
+        </button>
+      </div>
+      <iframe
+        title="뉴스 노선도 탐색"
+        id="metroFrame"
+        src={
+          'metro.html?category=' +
+          encodeURIComponent(category) +
+          (location.pathname.endsWith('detail.html') ? '&article=1' : '') +
+          hash
+        }
+      />
+    </Modal>
+  )
+}
 export function Member({
   user,
   tags,
@@ -515,7 +537,6 @@ export function Feed({
         <td>{a.source}</td>
         <td>{a.views}</td>
         <td>{a.publishedAt}</td>
-
       </tr>
     ) : (
       <article key={a.id} className="feed-tile" style={style}>
@@ -531,7 +552,6 @@ export function Feed({
         </a>
         <div className="feed-icons">
           {!!a.personal && <span className="feed-star">★</span>}
-
         </div>
       </article>
     )
@@ -583,21 +603,7 @@ export function Feed({
         </span>
         <span>→</span>
       </button>
-      {modal && (
-        <Modal id="metroDialog" close={close}>
-          <div className="extra-head">
-            <h2>MEWS 뉴스 노선도</h2>
-            <button className="btn-gray" id="metroClose" onClick={close}>
-              닫기 ×
-            </button>
-          </div>
-          <iframe
-            title="뉴스 노선도 탐색"
-            id="metroFrame"
-            src={'metro.html?category=' + encodeURIComponent(category) + hash}
-          />
-        </Modal>
-      )}
+      {modal && <MetroDialog {...{ category, hash, close }} />}
       <section id="profileBox" className="box profile">
         <div id="edition">
           <h1>오늘의 뉴스</h1>
@@ -711,16 +717,11 @@ export function Feed({
               <table className="news-table">
                 <thead>
                   <tr>
-                    {[
-                      '번호',
-                      '분류',
-                      '제목',
-                      '언론사',
-                      '조회',
-                      '작성일',
-                    ].map((t) => (
-                      <th key={t}>{t}</th>
-                    ))}
+                    {['번호', '분류', '제목', '언론사', '조회', '작성일'].map(
+                      (t) => (
+                        <th key={t}>{t}</th>
+                      ),
+                    )}
                   </tr>
                 </thead>
                 <tbody>{tiles}</tbody>

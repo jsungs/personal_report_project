@@ -1,11 +1,11 @@
 import { recordArticleOpen } from './InterestPopup'
-import { MetroTripBar, MetroNextStation } from '../metro/MetroTrip'
+import { MetroTripBar, ArticleNeighbors } from '../metro/MetroTrip'
 import { useEffect, useState } from 'react'
 import { useData } from './hooks'
 import { Ad } from './Panels'
-import { Tags } from './Feed'
+import { Tags, MetroDialog } from './Feed'
 import { rememberStation, trackReading } from './reading'
-import { catColor, metroTrip, stationHref } from './util'
+import { catColor, metroTrip, stationHref, saveMetroTrip } from './util'
 
 const params = new URLSearchParams(location.search),
   id = Number(params.get('id')),
@@ -54,6 +54,8 @@ function Summary({ article, ad }) {
 }
 export default function Detail({
   user,
+  hash,
+  hot,
   rows,
   tags,
   scraps,
@@ -93,12 +95,29 @@ export default function Detail({
     return <div className="main-feed">{error || '기사를 불러오는 중…'}</div>
   const ids = trip?.ids || rows.map((r) => r.id),
     index = ids.indexOf(id)
-  const back =
-    (trip && !trip.embedded
-      ? 'metro.html?category=' + encodeURIComponent(trip.category || '전체')
-      : 'index.html') +
-    '#metro' +
-    (trip ? '-' + token : '')
+  const modal = hash.startsWith('#metro')
+  function showMap() {
+    const key = trip
+      ? token
+      : saveMetroTrip({
+          owner: user?.id ?? 'guest',
+          embedded: true,
+          fromFeed: true,
+          current: a,
+          ids: [id],
+          index: 0,
+          key: a.category,
+          category: a.category,
+          hot,
+        })
+    location.hash = key ? 'metro-' + key : 'metro'
+    history.replaceState({ articleMap: true }, '', location.href)
+  }
+  function closeMap() {
+    if (!location.hash.startsWith('#metro')) return
+    if (history.state?.articleMap) history.back()
+    else location.hash = ''
+  }
   const href = (n) => stationHref(n, trip ? token : null)
   function tools(suffix = '') {
     return (
@@ -106,8 +125,8 @@ export default function Detail({
         className={'detail-buttons ' + (suffix ? 'bottom-tools' : '')}
         aria-label="기사 도구"
       >
-        <a className="tool-list" href={trip ? back : 'index.html'}>
-          ← {trip ? '노선도로' : '목록으로'}
+        <a className="tool-list" href="index.html">
+          ← 목록으로
         </a>
         <button
           id={'scrapButton' + suffix}
@@ -191,7 +210,14 @@ export default function Detail({
         <a href="#marketSidebar">종목 · 환율</a>
       </nav>
       <div className="main-feed">
-        <MetroTripBar {...{ ids, index, href, back }} />
+        <MetroTripBar {...{ ids, index, href, showMap }} />
+        {modal && (
+          <MetroDialog
+            category={trip?.category || a.category}
+            hash={hash}
+            close={closeMap}
+          />
+        )}
         <article
           id="detailBox"
           data-id={id}
@@ -211,13 +237,21 @@ export default function Detail({
               <Tags tags={a.tags} />
             </div>
           </header>
-          <Summary article={a} ad={ad} />
           <div className="detail-content" style={{ fontSize: font }}>
             {a.content?.replace(/^\s*광고\s*$/gm, '').trim()}
           </div>
+          <Summary article={a} ad={ad} />
           {tools('Bottom')}
-          {trip && <MetroNextStation {...{ ids, index, href, back, rows }} />}
         </article>
+        <ArticleNeighbors
+          {...{
+            ids,
+            index,
+            href,
+            rows: [...rows, ...hot],
+            category: a.category,
+          }}
+        />
         <section className="related-area" hidden={!related.length}>
           <h2 id="relatedHeading">관련 뉴스</h2>
           <div className="related-columns">

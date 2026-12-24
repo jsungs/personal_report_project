@@ -6,10 +6,38 @@ export const CATS = ['정치', '경제', '사회', '문화'].map((name) => ({
 }))
 export const LINES = [...CATS, { name: 'hot', color: '#243245' }]
 export const MODES = {
-  기본: { label: '맞춤 뉴스', text: '관심 태그 · 추천순' },
-  출근: { label: '출근길 베스트', text: '최근 24시간 · 관심 기사 우선' },
-  퇴근: { label: '퇴근길 베스트', text: '미열람 우선 · 조회수순' },
-  지금: { label: '지금 이 순간', text: '분야별 최신 미열람 3건' },
+  출근: {
+    label: '출근길',
+    train: '출근길 열차',
+    en: 'MORNING',
+    color: '#F59E0B',
+    soft: '#FEF3C7',
+    paint: 'linear-gradient(135deg, #FBBF24, #F97316)',
+    rules: ['내 태그 기사 먼저', '최신순', '그다음 그 밖의 기사'],
+  },
+  퇴근: {
+    label: '퇴근길',
+    train: '퇴근길 열차',
+    en: 'EVENING',
+    color: '#818CF8',
+    soft: '#E0E7FF',
+    paint: 'linear-gradient(135deg, #4338CA, #7C3AED)',
+    rules: ['내 태그 기사 먼저', '조회수 높은 순', '그다음 그 밖의 기사'],
+  },
+  북마크: {
+    label: '북마크',
+    train: '북마크',
+    en: 'BOOKMARK',
+    color: '#334155',
+    soft: '#E2E8F0',
+    paint: 'linear-gradient(135deg, #334155, #0F172A)',
+    rules: ['내가 북마크한 기사', '최신 기사 순'],
+  },
+}
+// 처음 여는 탭: 오후 4~9시는 퇴근길, 그 밖은 출근길
+export function startMode() {
+  const hour = new Date().getHours()
+  return hour >= 16 && hour < 21 ? '퇴근' : '출근'
 }
 
 export function toDate(text) {
@@ -91,40 +119,20 @@ export function buildRoutes(d, mode, query, pinned) {
       .filter(matches)
       .map((a) => a.id),
   }
-  const now = Date.now()
-  const recent = (a) => now - toDate(a.publishedAt).getTime() <= 86400000
   const interest = (a) => a.tags.filter((t) => d.myTags.includes(t)).length
   const newest = (a, b) =>
     b.publishedAt.localeCompare(a.publishedAt) || b.id - a.id
-  const sort = (a, b) => {
-    const unread = Number(d.isRead(a.id)) - Number(d.isRead(b.id))
-    const score = (b.score || 0) - (a.score || 0)
-    if (mode === '퇴근') return unread || b.views - a.views || newest(a, b)
-    if (mode === '지금') return newest(a, b)
-    if (mode === '출근')
-      return (
-        unread ||
-        Number(recent(b)) - Number(recent(a)) ||
-        interest(b) - interest(a) ||
-        newest(a, b)
-      )
-    return interest(b) - interest(a) || score || newest(a, b)
-  }
+  const sort = (a, b) =>
+    mode === '퇴근' ? b.views - a.views || newest(a, b) : newest(a, b)
   for (const { name } of CATS) {
-    const limit = mode === '지금' ? 3 : 6
-    const ids = d.news
-      .filter(
-        (a) =>
-          a.category === name &&
-          matches(a) &&
-          (mode !== '지금' || !d.isRead(a.id)),
-      )
-      .sort(sort)
-      .map((a) => a.id)
+    const list = d.news.filter((a) => a.category === name && matches(a))
+    const mine = list.filter((a) => interest(a) > 0).sort(sort)
+    const rest = list.filter((a) => !interest(a)).sort(sort)
+    const ids = [...mine, ...rest].map((a) => a.id)
     const previous = (pinned?.[name] || []).filter(
       (id) => d.find(id)?.category === name,
     )
-    routes[name] = [...new Set([...previous, ...ids])].slice(0, limit)
+    routes[name] = [...new Set([...previous, ...ids])].slice(0, 6)
   }
   return routes
 }

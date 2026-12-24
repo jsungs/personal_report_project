@@ -24,15 +24,15 @@ def run():
                 const r = stop.getBoundingClientRect()
                 return stop.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
             })""")
-        # Travel from politics to culture via the intermediate line.
+        # The next trip starts at the previous stop.
         stations.first.click()
         expect(page.locator('#stationCard')).to_have_attribute('data-line','정치')
         page.keyboard.press('Escape')
         page.evaluate('''() => {
             const canvas = document.querySelector('.route-canvas')
             const observer = new MutationObserver(() => {
-                const marker = canvas.querySelector('.route-train g')
-                if (marker) {
+                const marker = canvas.querySelector('.route-train')
+                if (marker?.transform.baseVal.numberOfItems) {
                     window.originX = marker.transform.baseVal.getItem(0).matrix.e
                     window.originY = marker.transform.baseVal.getItem(0).matrix.f
                     observer.disconnect()
@@ -42,32 +42,33 @@ def run():
         }''')
         stations.last.click()
         expect(page.locator('#stationCard')).to_have_attribute('data-line','문화')
-        assert stations.first.evaluate('''el => Math.abs(el.offsetLeft-window.originX)<2 &&
-            Math.abs(el.offsetTop-window.originY)<2''')
+        assert stations.first.locator('.stop-ring').evaluate('''el => Math.abs(el.cx.baseVal.value-window.originX)<2 &&
+            Math.abs(el.cy.baseVal.value-window.originY)<2''')
         page.keyboard.press('Escape')
         for name in ['정치', '경제', '사회', '문화']:
-            page.locator('.route-menu').get_by_role('button',name=name).click()
-            expect(stations.locator('b')).to_have_text(list('123456'))
-            expect(page.locator('.route-index button')).to_have_count(6)
-            positions = stations.evaluate_all('els=>els.map(e=>e.getBoundingClientRect().x)')
+            page.locator('.line-badge').filter(has_text=name).click()
+            stops=page.locator(f'[data-route="{name}"] .route-stop')
+            expect(stops.locator('.stop-no')).to_have_text(list('123456'))
+            expect(page.locator('.index-list button')).to_have_count(6)
+            positions = stops.evaluate_all('els=>els.map(e=>e.getBoundingClientRect().x)')
             assert positions == sorted(set(positions))
-            ids = stations.evaluate_all('els=>els.map(e=>e.dataset.station)')
+            ids = stops.evaluate_all('els=>els.map(e=>e.dataset.station)')
             assert len(set(ids)) == 6 and all(categories[i]==name for i in ids)
-            stations.nth(2).click()
+            stops.nth(2).click()
             expect(page.locator('#stationCard')).to_have_attribute('data-id',ids[2])
             page.locator('.station-nav button').last.click()
             expect(page.locator('#stationCard')).to_have_attribute('data-id',ids[3])
             page.keyboard.press('Escape')
-            page.click('.route-all')
+            page.get_by_role('button',name='목록 닫기').click()
             expect(stations).to_have_count(24)
-        page.locator('.route-menu .story-btn').last.click()
-        page.locator('.route-index button').last.click()
+        page.locator('.line-badge').filter(has_text='문화').click()
+        page.locator('.index-list button').last.click()
         page.locator('.metro-card-btns button').first.click()
         page.click('#tripMap')
-        expect(page.locator('#stationCard')).to_have_attribute('data-id',ids[-1])
-        page.keyboard.press('Escape')
-        expect(page.locator('.route-menu .active')).to_have_attribute('aria-label','문화')
-        assert stations.evaluate_all('els=>els.map(e=>e.dataset.station)') == ids
+        frame=page.frame_locator('#metroFrame')
+        expect(frame.locator('[aria-current=step][data-station]')).to_have_attribute('data-station',ids[-1])
+        expect(frame.locator('.route-index')).to_contain_text('문화선')
+        assert frame.locator('[data-route=문화] .route-stop').evaluate_all('els=>els.map(e=>e.dataset.station)') == ids
         assert not errors, errors
         browser.close()
         print('PASS categories, 24 targets, mobile and desktop, navigation and map restore')

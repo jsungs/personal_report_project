@@ -257,33 +257,62 @@ export function Stocks({ user }) {
 function Weather() {
   const [coords, set] = useState(),
     [message, say] = useState('위치를 확인하고 있어요.')
-  function locate() {
-    if (!navigator.geolocation) {
-      set(null)
-      return say('위치 정보가 지원되지 않아 서울을 표시합니다.')
-    }
-    navigator.geolocation.getCurrentPosition(
-      ({ coords: c }) => {
-        set({
-          latitude: +c.latitude.toFixed(2),
-          longitude: +c.longitude.toFixed(2),
-        })
-        say('')
-      },
-      () => {
-        set(null)
-        say('현재 위치를 사용하려면 위치 접근을 허용하세요.')
-      },
-      { timeout: 8000, maximumAge: 300000 },
-    )
-  }
+  const [retry, refresh] = useState(0)
   useEffect(() => {
+    let active = true,
+      permission,
+      request = 0,
+      last = 0
+    function fallback(denied) {
+      set(null)
+      say(
+        denied
+          ? '위치 접근을 허용하면 현재 지역 날씨가 자동으로 표시됩니다.'
+          : '현재 위치를 확인할 수 없어 서울 날씨를 표시합니다.',
+      )
+    }
+    function locate() {
+      if (!active || document.hidden) return
+      const serial = ++request
+      last = Date.now()
+      if (!navigator.geolocation || permission?.state === 'denied')
+        return fallback(true)
+      navigator.geolocation.getCurrentPosition(
+        ({ coords: c }) => {
+          if (!active || serial !== request) return
+          set({
+            latitude: +c.latitude.toFixed(2),
+            longitude: +c.longitude.toFixed(2),
+          })
+          say('')
+        },
+        (error) => {
+          if (active && serial === request) fallback(error.code === 1)
+        },
+        { timeout: 8000, maximumAge: 300000 },
+      )
+    }
+    function resume() {
+      if (Date.now() - last >= 300000) locate()
+    }
     locate()
-    const timer = setInterval(() => {
-      if (!document.hidden) locate()
-    }, 600000)
-    return () => clearInterval(timer)
-  }, [])
+    navigator.permissions
+      ?.query({ name: 'geolocation' })
+      .then((status) => {
+        if (!active) return
+        permission = status
+        status.addEventListener('change', locate)
+      })
+      .catch(() => {})
+    const timer = setInterval(locate, 600000)
+    document.addEventListener('visibilitychange', resume)
+    return () => {
+      active = false
+      permission?.removeEventListener('change', locate)
+      document.removeEventListener('visibilitychange', resume)
+      clearInterval(timer)
+    }
+  }, [retry])
   const { data: w, error } = useData(
     coords === undefined ? null : '/api/weather',
     600000,
@@ -300,9 +329,11 @@ function Weather() {
       id="weatherPanel"
       title="날씨"
       action={
-        <button className="link-btn" onClick={locate}>
-          내 위치
-        </button>
+        coords === null && (
+          <button className="link-btn" onClick={() => refresh((n) => n + 1)}>
+            다시 시도
+          </button>
+        )
       }
     >
       <b id="weatherCity">

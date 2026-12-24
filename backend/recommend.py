@@ -80,6 +80,41 @@ def neighbor_score(aid, vector, category, tags, samples, postings):
     return sum(sim * sim * strength for sim, strength in best) / (total or 1)
 
 
+def behavior_weight(h):
+    """One member's interest in one article, with recency decay."""
+    # Short opens carry little evidence. Saturate dwell time and repeat visits.
+    read = (0.3 + min(h['seconds'], 90) / 45 + min(h['reads'] - 1, 3) * .25
+            if h['reads'] else 0)
+    return read * 2 ** (-h['read_days'] / 7) + 3 * h['saved'] * 2 ** (-h['save_days'] / 21)
+
+
+MIN_READS = 3   # members with fewer tagged articles are left out of the ranking
+
+
+def tag_interest(history):
+    """Average each member's own tag shares, so heavy readers count as one person.
+    An article's weight is split over its tags. Returns (members counted, ranked rows)."""
+    events = defaultdict(list)
+    for h in history:
+        weight = behavior_weight(h)
+        if weight > 0 and h['tags']:
+            events[h['user_id']].append((h, h['tags'].split('|'), weight))
+    events = {uid: rows for uid, rows in events.items() if len(rows) >= MIN_READS}
+    stats = {}
+    for uid, rows in events.items():
+        total = sum(weight for _, _, weight in rows)
+        for h, tags, weight in rows:
+            for tag in tags:
+                row = stats.setdefault(tag, dict(tag=tag, share=0, members=set(), reads=0, seconds=0, saves=0))
+                row['share'] += weight / len(tags) / total / len(events) * 100
+                row['members'].add(uid)
+                row['reads'] += h['reads']
+                row['seconds'] += h['seconds']
+                row['saves'] += h['saved']
+    ranked = sorted(stats.values(), key=lambda row: (-row['share'], row['tag']))
+    return len(events), [dict(row, share=round(row['share'], 2), members=len(row['members'])) for row in ranked]
+
+
 def rank(rows, selected, history, choices, now):
     """Annotate the newest-first feed without changing its order."""
     weights = weights_for(selected)
@@ -93,10 +128,7 @@ def rank(rows, selected, history, choices, now):
         aid = h['article_id']
         if h['reads']:
             seen.add(aid)
-        # Short opens carry little evidence. Saturate dwell time and repeat visits.
-        read = (0.3 + min(h['seconds'], 90) / 45 + min(h['reads'] - 1, 3) * .25
-                if h['reads'] else 0)
-        weight = read * 2 ** (-h['read_days'] / 7) + 3 * h['saved'] * 2 ** (-h['save_days'] / 21)
+        weight = behavior_weight(h)
         categories[h['category']] += weight
         if aid in by_id:
             add(content, vectors[aid], weight)
