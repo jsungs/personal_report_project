@@ -1,6 +1,7 @@
 services:
   # 데이터베이스
   db:
+    restart: unless-stopped
     image: mariadb:11.4
 
     # DBeaver 접속 설정 (신규)
@@ -35,11 +36,19 @@ services:
 
   # FastAPI 서버
   backend:
+    restart: unless-stopped
     build: ./backend
-    env_file: .env
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 90s
+      retries: 6
+    env_file:
+      - .env
     environment:
+      DB_ROOT_PASSWORD: ''
       WEATHER_API_KEY: ${WEATHER_API_KEY:-}
-      HOROSCOPE_API_KEY: ${HOROSCOPE_API_KEY:-}
       DB_HOST: db
       DB_PORT: 3306
       TZ: Asia/Seoul
@@ -52,11 +61,13 @@ services:
 
   # React 화면 (nginx)
   frontend:
+    restart: unless-stopped
     build: ./frontend
     ports:
-      - "8081:80"     # 브라우저에서 http://localhost:8081
+      - "127.0.0.1:8081:80"     # 브라우저에서 http://localhost:8081
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
 volumes:
   db_data:

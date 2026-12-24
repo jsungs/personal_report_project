@@ -16,7 +16,7 @@ export function recordArticleOpen(userId, articleId) {
   }
 }
 
-// Use the very same thousand tenths of a percent as the four recommendation bars.
+// Draw one of the four recommended articles, weighted by its share (tenths of a percent).
 export default function InterestPopup({ user, rows, picks, visit, blocked }) {
   const ref = useRef(null)
   const [selection, set] = useState(null)

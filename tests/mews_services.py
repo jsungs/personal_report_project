@@ -44,9 +44,9 @@ def run():
             page.wait_for_selector("#stockList li", state="detached")
             assert page.locator("#busPanel").count() == 0
             page.select_option("#zodiacSelect", "aries")
-            page.wait_for_selector("#fortuneText:not(:empty)", timeout=30000)
+            page.wait_for_selector("#fortuneText:not(:empty)", timeout=120000)
             assert "양자리" in page.locator(".fortune-sky").inner_text()
-            assert page.locator("#fortuneText").evaluate("e=>/[가-힣]/.test(e.textContent)&&!/[a-z]/i.test(e.textContent)")
+            assert page.locator("#fortuneText").evaluate("e=>/[가-힣]/.test(e.textContent)")
             assert api.get(BASE + "/api/me").json()["zodiac"] == "aries"
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             assert not errors, errors

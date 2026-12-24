@@ -25,7 +25,7 @@ export default function TagPicker({ tags, choices, save, error, close }) {
     >
       <h2>내 태그 고르기</h2>
       <p>
-        관심 태그를 최대 5개 고르면, 그 태그 기사가 노선 앞쪽에 서고 역이 꽉
+        관심 태그를 1~5개 고르면, 그 태그 기사가 노선 앞쪽에 서고 역이 꽉
         채워져요.
       </p>
       <div className="keyword-box">
@@ -47,7 +47,7 @@ export default function TagPicker({ tags, choices, save, error, close }) {
         <button
           type="button"
           className="btn-blue"
-          disabled={busy}
+          disabled={busy || !draft.length}
           onClick={apply}
         >
           저장

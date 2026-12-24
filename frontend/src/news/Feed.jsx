@@ -29,7 +29,8 @@ export function SymbolRoute() {
     </>
   )
 }
-export function Picker({ choices, tags, change, busy }) {
+// required면 마지막 남은 태그는 해제할 수 없다
+export function Picker({ choices, tags, change, busy, required }) {
   return choices.map(({ name }) => {
     const on = tags.includes(name)
     return (
@@ -37,7 +38,9 @@ export function Picker({ choices, tags, change, busy }) {
         key={name}
         className={'keyword-btn ' + (on ? 'selected' : '')}
         aria-pressed={on}
-        disabled={busy || (!on && tags.length >= 5)}
+        disabled={
+          busy || (on ? required && tags.length === 1 : tags.length >= 5)
+        }
         onClick={() =>
           change(on ? tags.filter((t) => t !== name) : [...tags, name])
         }
@@ -80,6 +83,63 @@ export function MetroDialog({ category, hash, close }) {
     </Modal>
   )
 }
+// 관심 태그가 없는 회원에게 뜨는 창. 1개 이상 저장해야 뉴스 화면이 열린다
+export function TagGate({ choices, save, error }) {
+  const ref = useRef()
+  const [draft, edit] = useState([]),
+    [busy, set] = useState(false)
+  useEffect(() => {
+    ref.current.showModal()
+    if (location.search.includes('welcome'))
+      history.replaceState(null, '', location.pathname + location.hash)
+  }, [])
+  async function apply() {
+    set(true)
+    if (!(await save(draft))) set(false)
+  }
+  return (
+    <dialog
+      id="welcome"
+      closedby="none"
+      onKeyDown={(e) => { if (e.key === 'Escape') e.preventDefault() }}
+      ref={ref}
+      aria-labelledby="welcomeTitle"
+      onCancel={(e) => e.preventDefault()}
+      onClose={() => ref.current?.showModal()}
+    >
+      <h2 id="welcomeTitle">어떤 뉴스에 관심이 있나요?</h2>
+      <p>
+        관심 태그를 1개 이상 골라야 시작할 수 있어요. 최대 5개까지 고르고,
+        나중에 바꿀 수 있습니다.
+      </p>
+      <div className="keyword-box" id="welcomeTags">
+        <Picker choices={choices} tags={draft} change={edit} busy={busy} />
+      </div>
+      {error && <p role="alert">{error}</p>}
+      <div className="welcome-actions">
+        <button
+          className="btn-gray"
+          id="gateLogout"
+          disabled={busy}
+          onClick={async () => {
+            await api('/api/logout', { method: 'POST' })
+            location.replace('/')
+          }}
+        >
+          로그아웃
+        </button>
+        <button
+          className="btn-blue"
+          id="applyTags"
+          disabled={!draft.length || busy}
+          onClick={apply}
+        >
+          맞춤 뉴스 보기 · {draft.length}/5
+        </button>
+      </div>
+    </dialog>
+  )
+}
 export function Member({
   user,
   tags,
@@ -91,21 +151,10 @@ export function Member({
   feed,
 }) {
   const [open, toggle] = useState(false),
-    [busy, set] = useState(false),
-    [draft, edit] = useState([])
-  const [welcome, show] = useState(
-    !tags.length && location.search.includes('welcome'),
-  )
-  useEffect(() => {
-    if (location.search.includes('welcome'))
-      history.replaceState(null, '', location.pathname + location.hash)
-  }, [])
+    [busy, set] = useState(false)
   async function change(next) {
     set(true)
-    if (await save(next)) {
-      show(false)
-      navigate(next.length ? 'recommended' : 'all')
-    }
+    if (await save(next)) navigate('recommended')
     set(false)
   }
   return (
@@ -169,18 +218,14 @@ export function Member({
         </div>
         {open && (
           <div id="tagPicker">
-            <p className="sub-text">최대 5개 · 선택하면 자동 저장됩니다.</p>
+            <p className="sub-text">
+              1~5개 · 선택하면 자동 저장됩니다. 마지막 태그를 바꾸려면 새 태그를
+              먼저 고르세요.
+            </p>
             <div className="keyword-box" id="tagBox">
-              <Picker {...{ choices, tags, busy, change }} />
+              <Picker {...{ choices, tags, busy, change }} required />
             </div>
             <div className="extra-actions">
-              <button
-                className="btn-gray"
-                disabled={busy}
-                onClick={() => change([])}
-              >
-                선택 초기화
-              </button>
               <button className="btn-blue" onClick={() => toggle(false)}>
                 완료
               </button>
@@ -188,31 +233,6 @@ export function Member({
           </div>
         )}
       </section>
-      {welcome && (
-        <Modal id="welcome" close={() => show(false)}>
-          <h2>어떤 뉴스에 관심이 있나요?</h2>
-          <div className="keyword-box" id="welcomeTags">
-            <Picker choices={choices} tags={draft} change={edit} />
-          </div>
-          <div className="welcome-actions">
-            <button
-              className="btn-gray"
-              id="skipTags"
-              onClick={() => show(false)}
-            >
-              나중에
-            </button>
-            <button
-              className="btn-blue"
-              id="applyTags"
-              disabled={!draft.length || busy}
-              onClick={() => change(draft)}
-            >
-              맞춤 뉴스 보기 · {draft.length}/5
-            </button>
-          </div>
-        </Modal>
-      )}
     </>
   )
 }

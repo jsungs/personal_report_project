@@ -4,6 +4,8 @@ import os
 import json
 import hashlib
 import re
+import threading
+import requests
 from article_text import article_text
 from openai import OpenAI
 
@@ -70,6 +72,38 @@ summary_client = client.with_options(
     base_url=os.getenv("SUMMARY_OLLAMA_URL", OLLAMA_URL).rstrip("/") + "/v1",
     timeout=90, max_retries=0,
 )
+
+
+def load_summary_model():
+    """질문 없이 요약 모델만 메모리에 올리고, 10분 동안 내리지 않게 한다."""
+    url = os.getenv("SUMMARY_OLLAMA_URL", OLLAMA_URL).rstrip("/") + "/api/generate"
+    model = os.getenv("SUMMARY_MODEL", LLM_MODEL)
+    requests.post(url, json={"model": model, "keep_alive": "10m"}, timeout=180).raise_for_status()
+    return model
+
+
+def keep_summary_model():
+    """서버가 켜질 때 요약 모델을 불러오고 계속 유지한다. 돌려준 Event를 set하면 멈춘다.
+    10분이 지나면 내려가므로 4분마다 다시 알린다. 서버를 끄면 10분 안에 저절로 내려간다."""
+    stop = threading.Event()
+
+    def work():
+        ready = None
+        while not stop.is_set():
+            try:
+                model = load_summary_model()
+                if ready is not True:
+                    print("요약 모델 준비 완료:", model, flush=True)
+                ready = True
+            except requests.RequestException as error:
+                if ready is not False:
+                    print("요약 모델을 불러오지 못했습니다. 1분마다 다시 시도합니다:", type(error).__name__, flush=True)
+                ready = False
+            stop.wait(240 if ready else 60)
+
+    if os.getenv("SUMMARY_KEEP_LOADED", "1") == "1":
+        threading.Thread(target=work, daemon=True).start()
+    return stop
 
 
 SUMMARY_LINES = 3   # AI 핵심 요약의 줄 수
@@ -186,9 +220,11 @@ def translate_to_korean(text, sign_name=""):
     # 지시문을 user 메시지에 넣고 '영어: / 한국어:' 형식으로 물어봄
     sign_rule = f" 별자리 이름은 '{sign_name}'로 쓰세요." if sign_name else ""
     prompt = (f"다음 영어 별자리 운세를 자연스러운 한국어 존댓말로 번역하세요.{sign_rule} "
-              f"설명 없이 번역문만 쓰세요.\n\n영어:\n{text[:2000]}\n\n한국어:")
-    for temperature in (0, 0.3):   # 한국어가 아니면 한 번 더 시도
-        response = client.with_options(timeout=3, max_retries=0).chat.completions.create(
+              f"영어 단어를 남기지 말고 모두 한국어로 옮기세요. 설명 없이 번역문만 쓰세요.\n\n영어:\n{text[:2000]}\n\n한국어:")
+    best = None
+    for temperature in (0, 0.3):   # 한국어가 아니거나 영어 단어가 섞였으면 한 번 더 시도
+        # 기사 요약과 같은 Ollama를 쓴다. 모델을 처음 불러오는 시간이 있어 넉넉히 기다린다
+        response = summary_client.with_options(timeout=120).chat.completions.create(
             model=LLM_MODEL,
             messages=[
                 {"role": "system", "content": "당신은 영한 번역가입니다. 항상 한국어로만 답합니다."},
@@ -198,7 +234,11 @@ def translate_to_korean(text, sign_name=""):
         )
         result = (response.choices[0].message.content or "").strip()
         if is_korean(result):
-            return result
+            if not re.search(r"[a-zA-Z]", result):
+                return result
+            best = best or result
+    if best:
+        return best
     raise ValueError("한국어 번역을 받지 못했습니다.")
 
 

@@ -3,3 +3,7 @@ __pycache__
 ads/*
 !ads/README.txt
 .venv
+.env*
+*.sql*
+*.log
+*.zip

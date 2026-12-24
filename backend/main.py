@@ -20,7 +20,7 @@ import crawler
 import threading
 from exchange import register_exchange
 import stocks
-from llm import brief_summary, summarize_article, summary_key
+from llm import brief_summary, keep_summary_model, summarize_article, summary_key
 from article_text import article_text
 
 app = FastAPI()
@@ -96,11 +96,19 @@ def startup():
     prepare_db()
     prepare_horoscope_db()
     app.state.crawl_stop = crawler.schedule_crawls()
+    app.state.model_stop = keep_summary_model()
 
 
 @app.on_event("shutdown")
 def stop_schedule():
     app.state.crawl_stop.set()
+    app.state.model_stop.set()
+
+
+@app.get("/api/health", include_in_schema=False)
+def health():
+    query_one("SELECT id FROM articles LIMIT 1")
+    return {"status": "ok"}
 
 
 register_news(app, get_login_user, get_admin_user)

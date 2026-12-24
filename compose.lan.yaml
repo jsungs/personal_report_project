@@ -1,0 +1,8 @@
+# Explicit opt-in. Bind the second listener to the server LAN address only.
+services:
+  backend:
+    env_file:
+      - .env.team
+  frontend:
+    ports:
+      - "${MEWS_LAN_IP:?Set MEWS_LAN_IP in .env}:8081:80"

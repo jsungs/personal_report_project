@@ -159,7 +159,6 @@ export default function MetroPage({
     if (!(await save(list))) return false
     reset()
     clear()
-    if (!list.length) toast('관심 태그를 모두 해제했어요')
     return true
   }
   const origin = useRef(trip?.origin || null)

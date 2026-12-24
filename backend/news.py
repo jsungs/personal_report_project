@@ -90,6 +90,7 @@ def prepare_db():
         FOREIGN KEY (tag_id) REFERENCES news_tags(id) ON DELETE CASCADE)''')
     execute('ALTER TABLE user_tags ADD COLUMN IF NOT EXISTS selection_order INT NOT NULL DEFAULT 0')
     execute('ALTER TABLE news_tags ADD COLUMN IF NOT EXISTS customized TINYINT(1) NOT NULL DEFAULT 0')
+    execute('CREATE INDEX IF NOT EXISTS idx_news_recent ON articles (is_demo,published_at,id)')
     sync_tags()
 
     for user in query_all('SELECT id, password FROM users'):
@@ -181,15 +182,17 @@ def get_user_tags(user_id):
 
 
 def register_news(app, get_login_user, get_admin_user):
+    def recent_articles():
+        return query_all(SELECT_ARTICLES + 'WHERE a.is_demo=0 GROUP BY a.id '
+                         'ORDER BY a.published_at DESC, a.id DESC LIMIT %s', (NEWS_LIMIT,))
+
     @app.get('/api/news')
     def news_list():
-        rows = query_all(SELECT_ARTICLES + 'WHERE a.is_demo=0 GROUP BY a.id '
-                         'ORDER BY a.published_at DESC, a.id DESC LIMIT %s', (NEWS_LIMIT,))
+        rows = recent_articles()
         return [article_info(a) for a in rows]
 
     def personalized(uid):
-        rows = query_all(SELECT_ARTICLES + 'WHERE a.is_demo=0 GROUP BY a.id '
-                         'ORDER BY a.published_at DESC, a.id DESC LIMIT %s', (NEWS_LIMIT,))
+        rows = recent_articles()
         items = [dict(article_info(a), published=a['published_at']) for a in rows]
         history = query_all('''
             SELECT h.article_id, a.category, COALESCE(r.read_count,0) AS `reads`,
@@ -376,9 +379,11 @@ def register_news(app, get_login_user, get_admin_user):
 
     @app.put('/api/me/tags')
     def set_my_tags(data: TagsData, request: Request):
-        """내 관심 태그 저장 (최대 5개, 태그 목록에 있는 이름만)"""
+        """내 관심 태그 저장 (1~5개, 태그 목록에 있는 이름만)"""
         user = get_login_user(request)
         names = list(dict.fromkeys(n.strip() for n in data.tags if n.strip()))
+        if not names:
+            raise HTTPException(400, '관심 태그를 1개 이상 골라 주세요.')
         if len(names) > MAX_USER_TAGS:
             raise HTTPException(400, f'관심 태그는 최대 {MAX_USER_TAGS}개입니다.')
         with transaction() as cur:

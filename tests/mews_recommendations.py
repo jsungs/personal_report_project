@@ -31,6 +31,8 @@ def run():
         page.fill('#authDialog input[name=password]', credentials['password'])
         page.click('#authDialog form button')
         try:
+            page.locator('#welcomeTags button').first.click()
+            page.click('#applyTags')
             page.wait_for_selector('#metroDialog[open]')
             frame = page.frame_locator('#metroFrame')
             frame.locator('.route-canvas [data-station]').first.wait_for()

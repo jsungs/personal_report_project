@@ -29,7 +29,7 @@ CREATE TABLE articles (
     description   TEXT         NULL,                -- RSS 요약
     body          MEDIUMTEXT   NOT NULL,
     body_length   INT          NOT NULL,
-    summary       TEXT         NULL,                -- 상세보기에서 생성한 AI 요약 5줄
+    summary       TEXT         NULL,                -- 상세보기에서 생성한 AI 요약 최대 3줄
     published_at  DATETIME     NOT NULL,
     created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     category      VARCHAR(20)  NOT NULL DEFAULT '경제',   -- 정치, 사회, 경제, 문화 (수집한 RSS 기준)
