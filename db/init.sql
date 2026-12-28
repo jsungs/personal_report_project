@@ -16,6 +16,7 @@ CREATE TABLE users (
     username      VARCHAR(50)  NOT NULL UNIQUE,
     password      VARCHAR(255) NOT NULL,
     is_admin      TINYINT(1)   NOT NULL DEFAULT 0,  -- 1이면 관리자
+    is_sample     TINYINT NOT NULL DEFAULT 0,
     zodiac        VARCHAR(20)  NULL,                -- 내 별자리 (영어 코드, 예: aries)
     created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -88,6 +89,7 @@ CREATE TABLE user_reads (
     read_at DATETIME(6) NOT NULL,
     read_count INT NOT NULL DEFAULT 1,
     seconds_read INT NOT NULL DEFAULT 0,
+    completion INT NOT NULL DEFAULT 0,
     PRIMARY KEY (user_id, article_id),
     INDEX (user_id, read_at),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,

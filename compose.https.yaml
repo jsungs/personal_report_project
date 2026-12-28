@@ -1,0 +1,17 @@
+# Opt in after provisioning a trusted certificate. Replaces the HTTP LAN listener.
+services:
+  backend:
+    environment:
+      COOKIE_SECURE: "1"
+  frontend:
+    ports: !reset []
+  https:
+    image: nginx:alpine
+    restart: unless-stopped
+    depends_on:
+      - frontend
+    ports:
+      - "${MEWS_LAN_IP:?Set MEWS_LAN_IP}:443:443"
+    volumes:
+      - ./tools/https.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./.tls:/etc/mews/tls:ro

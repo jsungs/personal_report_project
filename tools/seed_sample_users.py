@@ -79,7 +79,7 @@ def seed():
 
     with transaction() as cur:
         for name, password, joined, tags, reads in members:
-            cur.execute('INSERT INTO users (username,password,is_admin,created_at) VALUES (%s,%s,0,%s)', (name, password, joined))
+            cur.execute('INSERT INTO users (username,password,is_admin,created_at,is_sample) VALUES (%s,%s,0,%s,1)', (name, password, joined))
             uid = cur.lastrowid
             cur.executemany('INSERT INTO user_tags (user_id,tag_id,created_at,selection_order) VALUES (%s,%s,%s,%s)',
                             [(uid, tag[0], joined, i) for i, tag in enumerate(tags)])

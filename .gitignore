@@ -13,3 +13,6 @@ backend/.venv
 *.sql.bak
 *.dump
 *.sql.zip
+.tls/
+*.key
+*.pem

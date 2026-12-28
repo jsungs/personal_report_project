@@ -100,10 +100,14 @@ def daily_reading(sign):
             return saved["text_ko"]
         try:
             original = fetch_horoscope(sign)
+        except (requests.RequestException,ValueError,TypeError,AttributeError) as error:
+            print("운세 원문 수신 실패:",type(error).__name__)
+            raise HTTPException(503,"오늘의 운세 원문을 가져오지 못했습니다. 잠시 후 다시 시도하세요.")
+        try:
             text = translate_to_korean(original, SIGN_INFO[sign]["name"])
         except Exception as error:
-            print("별자리 운세 실패:", type(error).__name__, error, flush=True)
-            raise HTTPException(503, "오늘의 운세를 불러오지 못했습니다. 잠시 후 다시 시도하세요.")
+            print("운세 번역 실패:",type(error).__name__)
+            raise HTTPException(503,"운세를 한국어로 번역하지 못했습니다. 잠시 후 다시 시도하세요.")
         execute("INSERT INTO horoscopes (sign, fortune_date, text_en, text_ko) VALUES (%s,%s,%s,%s) "
                 "ON DUPLICATE KEY UPDATE text_en=VALUES(text_en), text_ko=VALUES(text_ko)",
                 (sign, today, original, text))

@@ -1,3 +1,4 @@
+import Overview from './Overview'
 import TagManager from './TagManager.jsx'
 import AdminArticles from './AdminArticles.jsx'
 import TagInterest from './TagInterest.jsx'
@@ -157,7 +158,7 @@ export default function AdminPage({ me }) {
       <div className="admin-heading">
         <h1>관리자 모드</h1>
         <nav aria-label="관리 바로가기">
-          <a href="#analysis">회원 관심도</a><a href="#trends">뉴스 트렌드</a><a href="#tags">관심 태그</a><a href="#members">사용자</a><a href="#articles">기사</a>
+          <a href="#overview">성과</a><a href="#analysis">회원 관심도</a><a href="#trends">뉴스 트렌드</a><a href="#tags">관심 태그</a><a href="#members">사용자</a><a href="#articles">기사</a>
         </nav>
       </div>
       <dl className="admin-stats">
@@ -171,6 +172,7 @@ export default function AdminPage({ me }) {
         ))}
       </dl>
       {message && <p role="status" className="admin-notice">{message}</p>}
+      <Overview crawl={crawlStatus}/>
       <TagInterest />
       <TagTrends />
       <TagManager />

@@ -428,6 +428,7 @@ function Weather() {
   )
 }
 function Fortune({ user }) {
+  const [attempt, retry] = useState(0)
   const { data: signs, error } = useData('/api/zodiac/signs')
   const [sign, select] = useState(
       user?.zodiac || (!user && localStorage.getItem('mews.sign')) || '',
@@ -436,6 +437,8 @@ function Fortune({ user }) {
   const { data, error: failed } = useData(
     sign ? '/api/horoscope/' + sign : null,
     3600000,
+    undefined,
+    attempt,
   )
   async function change(e) {
     const value = e.target.value
@@ -492,6 +495,11 @@ function Fortune({ user }) {
           msg ||
           failed ||
           (sign && !data ? '운세를 확인하고 있어요.' : '')}
+        {failed && (
+          <button className="btn-gray" onClick={() => retry((n) => n + 1)}>
+            운세 다시 시도
+          </button>
+        )}
       </p>
     </Panel>
   )

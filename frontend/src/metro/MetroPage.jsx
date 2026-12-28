@@ -201,7 +201,11 @@ export default function MetroPage({
       : d.find(card.ids[card.index])?.category
     : view
   const board = d.hot.slice(0, 5).map((a, i) => ({
-    tag: '핫이슈 ' + (i + 1) + '위',
+    tag:
+      '핫이슈 ' +
+      (i + 1) +
+      '위' +
+      (a.rising ? ' ↑' : a.delta < 0 ? ' ▼' : a.delta > 0 ? ' ▲' : ''),
     text: a.title,
     index: i,
   }))

@@ -175,12 +175,22 @@ export default function StationCard({
             {shortText(article.title, 22)}
           </h2>
           <div className="metro-card-info">
-            {article.source} · {timeAgo(article.publishedAt)} · 조회{' '}
-            {comma(article.views)}
+            {article.source} · 약 {article.minutes || 1}분 ·{' '}
+            {timeAgo(article.publishedAt)} · 조회 {comma(article.views)}
           </div>
         </header>
         <div className="station-body">
-          <CardSummary id={id} />
+          {article.bodyState === 'missing' ||
+          article.bodyState === 'excerpt' ? (
+            <p className="body-notice">
+              {article.bodyState === 'excerpt'
+                ? '기사 일부만 제공됩니다.'
+                : '본문을 받지 못했습니다.'}{' '}
+              전체 내용은 원문에서 확인하세요.
+            </p>
+          ) : (
+            <CardSummary id={id} />
+          )}
           {article.tags.length > 0 && (
             <div className="station-tags">
               {article.tags.map((t) => (

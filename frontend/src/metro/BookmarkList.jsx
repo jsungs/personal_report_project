@@ -13,11 +13,18 @@ export default function BookmarkList({
   onRead,
   onLater,
 }) {
+  const [q, search] = useState(''),
+    [sort, order] = useState('date')
   const [only, pick] = useState('전체')
   const list = scraps
     .map((id) => d.find(id) || articles.find((a) => a.id === id))
     .filter(Boolean)
-    .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || b.id - a.id)
+    .sort(
+      (a, b) =>
+        (sort === 'views' ? b.views - a.views : 0) ||
+        b.publishedAt.localeCompare(a.publishedAt) ||
+        b.id - a.id,
+    )
   const routes = { 출근: routesFor('출근'), 퇴근: routesFor('퇴근') }
   // 이 기사가 지금 어느 노선 몇 번 역에 있는지
   function whereNow(id) {
@@ -28,14 +35,21 @@ export default function BookmarkList({
       }
     return null
   }
-  const shown = list.filter((a) => only === '전체' || a.category === only)
+  const shown = list.filter(
+    (a) =>
+      (only === '전체' || a.category === only) &&
+      [a.title, a.source, ...a.tags]
+        .join(' ')
+        .toLowerCase()
+        .includes(q.trim().toLowerCase()),
+  )
   return (
     <section className="bookmark-box" aria-label="북마크 목록">
       <header>
         <span className="bookmark-icon">{RIBBON}</span>
         <div>
           <h2>북마크 {list.length}개</h2>
-          <small>노선에서 밀려나도 여기 남아요 · 최신 기사 순</small>
+          <small>노선에서 밀려나도 여기 남아요</small>
         </div>
         <nav aria-label="분야">
           {['전체', ...CATS.map((c) => c.name)].map((name) => (
@@ -53,6 +67,24 @@ export default function BookmarkList({
           ))}
         </nav>
       </header>
+      <div className="bookmark-filter">
+        <input
+          type="search"
+          className="map-search"
+          aria-label="북마크 검색"
+          placeholder="북마크 검색"
+          value={q}
+          onChange={(e) => search(e.target.value)}
+        />
+        <select
+          aria-label="북마크 정렬"
+          value={sort}
+          onChange={(e) => order(e.target.value)}
+        >
+          <option value="date">최신순</option>
+          <option value="views">조회수순</option>
+        </select>
+      </div>
       <div className="bookmark-list">
         {!shown.length && (
           <div className="bookmark-empty">

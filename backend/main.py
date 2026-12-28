@@ -7,6 +7,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 from pydantic import BaseModel
 
@@ -17,6 +18,8 @@ from news import prepare_db, register_news
 from horoscope import prepare_horoscope_db, register_horoscope
 from weather import register_weather
 import crawler
+import time
+from activity import register_activity, prepare_activity, login_event, audit
 import threading
 from exchange import register_exchange
 import stocks
@@ -24,6 +27,20 @@ from llm import brief_summary, keep_summary_model, summarize_article, summary_ke
 from article_text import article_text
 
 app = FastAPI()
+
+
+@app.middleware("http")
+async def record_failures(request: Request, call_next):
+    start = time.monotonic()
+    try:
+        response = await call_next(request)
+    except Exception:
+        await run_in_threadpool(audit, 'server', False, start)
+        raise
+    if response.status_code >= 500:
+        await run_in_threadpool(audit, 'server', False, start)
+    return response
+
 
 # 세션: 로그인한 사용자 id를 쿠키에 담아 기억함
 app.add_middleware(SessionMiddleware, secret_key=os.getenv("SESSION_SECRET") or os.urandom(32).hex(), https_only=os.getenv("COOKIE_SECURE", "0") == "1")
@@ -94,6 +111,7 @@ def user_info(user):
 @app.on_event("startup")
 def startup():
     prepare_db()
+    prepare_activity()
     prepare_horoscope_db()
     app.state.crawl_stop = crawler.schedule_crawls()
     app.state.model_stop = keep_summary_model()
@@ -111,6 +129,7 @@ def health():
     return {"status": "ok"}
 
 
+register_activity(app, get_login_user, get_admin_user)
 register_news(app, get_login_user, get_admin_user)
 register_horoscope(app, get_login_user)
 register_weather(app)
@@ -142,9 +161,11 @@ def signup(data: LoginData):
 def login(data: LoginData, request: Request):
     user = query_one("SELECT * FROM users WHERE username = %s", (data.username.strip(),))
     if not user or len(data.password) > 128 or not check_password(data.password, user["password"]):
+        login_event(user["id"] if user else None, "failed")
         raise HTTPException(401, "아이디 또는 비밀번호가 맞지 않습니다.")
     request.session.clear()
     request.session["user_id"] = user["id"]
+    login_event(user["id"], "login")
     # 자동 수집을 켠 경우에만 로그인 시 기사 수집 시작
     if os.getenv("AUTO_CRAWL_ON_LOGIN", "0") == "1":
         crawler.start_crawl()
@@ -153,6 +174,8 @@ def login(data: LoginData, request: Request):
 
 @app.post("/api/logout")
 def logout(request: Request):
+    if request.session.get("user_id"):
+        login_event(request.session["user_id"], "logout")
     request.session.clear()
     return {"ok": True}
 
@@ -205,14 +228,17 @@ def article_summary(article_id: int):
         cached = brief_summary(article["summary"], article["body"])
         if cached:
             return {"summary": cached}
-        if not (article["body"] or "").strip() or article["body"] == article["title"]:
+        if not (article["body"] or "").strip() or article["body"].strip() == article["title"].strip():
             raise HTTPException(422, "수집한 기사 본문이 없어 요약을 만들 수 없습니다.")
         if not summary_slots.acquire(blocking=False):
             raise HTTPException(503, "다른 기사를 요약 중입니다. 잠시 후 다시 시도하세요.")
+        started = time.monotonic()
+        valid = False
         try:
             summary = summarize_article(article["title"], article["body"])
             if not summary:
                 raise ValueError("invalid summary")
+            valid = True
         except (ValueError, KeyError, TypeError):
             raise HTTPException(502, "요약 결과를 확인할 수 없습니다. 원문을 읽거나 다시 시도해 주세요.")
         except Exception as error:
@@ -220,6 +246,7 @@ def article_summary(article_id: int):
             raise HTTPException(503, "요약 서버가 응답하지 않습니다. 잠시 후 다시 시도하세요.")
         finally:
             summary_slots.release()
+            audit("summary", valid, started)
         stored = summary_key(article["body"]) + "\n" + summary
         execute("UPDATE articles SET summary = %s WHERE id = %s", (stored, article_id))
         return {"summary": summary}

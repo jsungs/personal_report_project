@@ -1,4 +1,5 @@
 import './services.css'
+import './insights.css'
 import { createRoot } from 'react-dom/client'
 import { useState, useEffect } from 'react'
 import { api, useData } from './hooks'

@@ -4,14 +4,30 @@ from functools import lru_cache
 from math import log, sqrt
 import re
 
-MODEL = 'TF-IDF + KNN (k=5)'
+MODEL = 'TF-IDF + KNN v2 (k=5)'
 NEIGHBORS = 5
 
 
 def weights_for(selected):
-    if selected:
-        return {'explicit': 44, 'content': 13, 'neighbors': 12, 'topics': 11, 'category': 8, 'fresh': 12}
-    return {'explicit': 0, 'content': 20, 'neighbors': 16, 'topics': 14, 'category': 10, 'fresh': 8}
+    return dict(dwell=25, completion=20, saves=20, explicit=15, neighbors=10, category=10)
+
+
+def distinct(rows):
+    # High overlap of content words in headlines. Exact titles always match.
+    titles, index, accepted = set(), defaultdict(list), []
+    for row in rows:
+        title = re.sub(r'\[[^]]*\]', '', row['title']).strip().lower()
+        words = set(re.findall(r'[가-힣a-z0-9]{2,}', title))
+        if title in titles or (len(words) >= 4 and any(
+            len(words & other) >= .75 * len(words | other)
+            for w in words for other in index[w])):
+            row['duplicate'] = True
+            continue
+        titles.add(title)
+        for w in words:
+            index[w].append(words)
+        accepted.append(row)
+    return accepted
 
 
 def terms(text):
@@ -84,7 +100,7 @@ def behavior_weight(h):
     """One member's interest in one article, with recency decay."""
     # Short opens carry little evidence. Saturate dwell time and repeat visits.
     read = (0.3 + min(h['seconds'], 90) / 45 + min(h['reads'] - 1, 3) * .25
-            if h['reads'] else 0)
+            if h['reads'] else 0) + h.get('completion',0) / 100
     return read * 2 ** (-h['read_days'] / 7) + 3 * h['saved'] * 2 ** (-h['save_days'] / 21)
 
 
@@ -115,12 +131,15 @@ def tag_interest(history):
     return len(events), [dict(row, share=round(row['share'], 2), members=len(row['members'])) for row in ranked]
 
 
-def rank(rows, selected, history, choices, now):
+def rank(rows, selected, history, choices, now, hidden=()):
     """Annotate the newest-first feed without changing its order."""
     weights = weights_for(selected)
     docs = tuple((r['id'], r['title'], r['summary'] or '', tuple(r['tags'])) for r in rows)
     vectors, prototypes = fit(docs)
-    content, topics, categories = Counter(), Counter(), Counter()
+    categories, recent = Counter(), Counter()
+    profiles = {key: Counter() for key in ('dwell','completion','saves')}
+    tag_signals = {key: Counter() for key in profiles}
+    negative = Counter()
     by_id = {r['id']: r for r in rows}
     seen = set()
     samples = []
@@ -131,20 +150,27 @@ def rank(rows, selected, history, choices, now):
         weight = behavior_weight(h)
         categories[h['category']] += weight
         if aid in by_id:
-            add(content, vectors[aid], weight)
             tags = by_id[aid]['tags']
         else:
             tags = h['tags'].split('|') if h['tags'] else []
         if weight > 0:
             samples.append((aid, vectors.get(aid, {}), h['category'], set(tags), min(1, weight / 2)))
-        for tag in tags:
-            topics[tag] += weight / len(tags)
+        recent[h['category']] += weight * 2 ** (-min(h['read_days'] if h['reads'] else 999,
+                                                           h['save_days'] if h['saved'] else 999)/2)
+        signals = dict(dwell=min(1,h['seconds']/90)*2**(-h['read_days']/7),
+                       completion=h.get('completion',0)/100*2**(-h['read_days']/7),
+                       saves=h['saved']*2**(-h['save_days']/21))
+        for key, value in signals.items():
+            if value:
+                add(profiles[key], vectors.get(aid,{}), value)
+                for tag in tags:
+                    tag_signals[key][tag] += value
+    for aid in hidden:
+        negative.update(by_id.get(aid,{}).get('tags',[]))
     for choice in choices:
         categories[choice['category']] += min(3, choice['strength']) * .75
-    profile = normalize(content)
     category_scale = max(2, max(categories.values(), default=0))
-    topic_scale = max(1, max(topics.values(), default=0))
-    confidence = min(1, sum(categories.values()) / 3)
+    recent_scale = max(1, max(recent.values(),default=0))
     samples = sorted(samples, key=lambda s: -s[-1])[:40]
     postings = defaultdict(list)
     for other, features, *_ in samples:
@@ -159,30 +185,33 @@ def rank(rows, selected, history, choices, now):
         inferred = max((similarity(vector, prototypes[tag]) for tag in selected
                         if tag in prototypes), default=0) if not tags else 0
         explicit = direct or min(.65, max(0, inferred - .06) * 3)
-        similar = min(1, similarity(vector, profile) * 3) * confidence
-        topic = max((topics[t] for t in tags), default=0) / topic_scale
-        category = categories[row['category']] / category_scale
-        hours = max(0, (now - row['published']).total_seconds() / 3600)
-        features = dict(explicit=explicit, content=similar, topics=topic,
-                        neighbors=neighbor_score(aid, vector, row['category'], set(tags), samples, postings),
-                        category=category, fresh=2 ** (-hours / 24))
-        parts = {k: weights[k] * v for k, v in features.items()}
-        personal = sum(parts.values()) - parts['fresh']
-        score = sum(parts.values()) * (.18 if aid in seen else 1)
+        category = .65*recent[row['category']]/recent_scale + .35*categories[row['category']]/category_scale
+        features = dict(explicit=explicit,category=category,
+                        neighbors=neighbor_score(aid, vector, row['category'], set(tags), samples, postings))
+        for key,profile in profiles.items():
+            evidence = max((tag_signals[key][t] for t in tags), default=0)
+            features[key] = min(1, .6*similarity(vector,profile) + .4*evidence)
+        parts = {k: weights[k]*v for k,v in features.items()}
+        penalty = min(0.85, sum(negative[t] for t in tags)*.25)
+        personal = sum(parts.values())*(1-penalty)
+        hours = max(0,(now-row['published']).total_seconds()/3600)
+        score = (personal + 2**(-hours/24)) * (.18 if aid in seen else 1)
         reasons = dict(explicit='관심 태그 · ' + ', '.join(matches) if matches else '관심 태그와 유사한 내용',
-                       neighbors='선호 기사와 유사한 내용·분야·태그', content='읽거나 저장한 기사와 유사', topics='자주 읽거나 저장한 주제',
-                       category='관심 분야 · ' + row['category'])
-        reason = reasons[max(reasons, key=parts.get)] if personal >= 1 else '최신 기사'
+                       neighbors='선호 기사와 유사한 내용·분야·태그', dwell='오래 읽은 기사와 유사',
+                       completion='깊이 읽은 주제', saves='북마크한 주제',category='관심 분야 · '+row['category'])
+        reason = reasons[max(parts,key=parts.get)] if personal >= 1 else '최신 기사'
+        row['hidden'] = aid in hidden
         row.update(score=round(score, 4), reason=reason, read=aid in seen,
                    personal=bool(matches or personal >= 2), model=MODEL,
                    interest=round(personal, 2), neighborScore=round(parts['neighbors'], 2),
                    categoryInterest=round(categories[row['category']], 3))
         del row['published']
+    distinct(sorted((r for r in rows if not r['hidden']),key=lambda a:(a['read'],-a['interest'])))
 
 
 def recommended_items(rows, limit=9):
     """Keep related articles first, then fill a sparse first page with recent news."""
-    ranked = sorted(rows, key=lambda a: -a['score'])
+    ranked = sorted((r for r in rows if not r.get('hidden') and not r.get('duplicate')), key=lambda a: -a['score'])
     relevant = [a for a in ranked if a['personal']]
     if len(relevant) < 9:
         relevant.extend([a for a in ranked if not a['personal']][:9-len(relevant)])

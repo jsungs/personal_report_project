@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 EXEC = ["docker", "compose", "exec", "-T"]
@@ -48,4 +49,18 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    started = time.monotonic()
+    ok = False
+    try:
+        main()
+        ok = True
+    finally:
+        elapsed = int((time.monotonic()-started)*1000)
+        # Best effort only. A failed service may be the reason for the backup failure.
+        script = ("from db import execute; execute("
+                  f"'INSERT INTO service_events(kind,success,elapsed_ms) VALUES (%s,%s,%s)',"
+                  f"('backup',{ok},{elapsed}))")
+        try:
+            subprocess.run(EXEC + ['backend','python','-c',script], cwd=ROOT,timeout=10,check=True)
+        except (OSError,subprocess.SubprocessError):
+            print('Backup status could not be recorded')

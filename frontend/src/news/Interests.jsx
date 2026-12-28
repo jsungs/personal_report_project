@@ -1,3 +1,4 @@
+import { Hide } from './Insights'
 import InterestPopup from './InterestPopup'
 import { useData } from './hooks'
 import { useMemo, useState } from 'react'
@@ -95,9 +96,11 @@ export default function Interests({
   hot,
   rev,
   blocked,
+  refresh,
 }) {
+  const [days, setDays] = useState(0)
   const { data: counts, error } = useData(
-    '/api/me/reading-distribution',
+    '/api/me/reading-distribution' + (days ? '?days=' + days : ''),
     60000,
     undefined,
     rev,
@@ -113,7 +116,7 @@ export default function Interests({
     : []
   const picks = useMemo(() => {
     const unread = rows
-      .filter((a) => !a.read)
+      .filter((a) => !a.read && !a.hidden && !a.duplicate)
       .sort(
         (a, b) =>
           b.interest - a.interest || b.publishedAt.localeCompare(a.publishedAt),
@@ -144,12 +147,24 @@ export default function Interests({
       <InterestPopup {...{ user, rows, picks, visit, blocked }} />
       <div className="interest-grid">
         <div>
-          <h3>선호 분야</h3>
+          <h3>
+            선호 분야{' '}
+            <select
+              aria-label="선호도 기간"
+              value={days}
+              onChange={(e) => setDays(+e.target.value)}
+            >
+              <option value="0">전체</option>
+              <option value="1">오늘</option>
+              <option value="7">7일</option>
+              <option value="30">30일</option>
+            </select>
+          </h3>
           {(error || !total) && (
             <p className="sub-text" role="status">
               {error ||
                 (counts
-                  ? '첫 열람 전에는 25%씩 표시합니다.'
+                  ? '열람 기록이 없으면 25%씩 표시합니다.'
                   : '열람 기록 확인 중…')}
             </p>
           )}
@@ -168,18 +183,22 @@ export default function Interests({
           {picks.length ? (
             <div className="pick-list">
               {picks.map((a, i) => (
-                <a
-                  key={a.id}
-                  className="pick-card"
-                  style={{ '--cat': catColor(a.category) }}
-                  title={a.title}
-                  href={stationHref(a.id)}
-                  onClick={(e) => visit(e, i)}
-                >
-                  <span className="pick-cat">{a.category}</span>
-                  <strong>{a.title}</strong>
-                  <b className="pick-share">{a.tenths / 10}%</b>
-                </a>
+                <div className="pick-line" key={a.id}>
+                  <a
+                    className="pick-card"
+                    style={{ '--cat': catColor(a.category) }}
+                    title={
+                      a.title + ' · ' + a.reason + ' · ' + a.interest + '점'
+                    }
+                    href={stationHref(a.id)}
+                    onClick={(e) => visit(e, i)}
+                  >
+                    <span className="pick-cat">{a.category}</span>
+                    <strong>{a.title}</strong>
+                    <b className="pick-share">{a.tenths / 10}%</b>
+                  </a>
+                  <Hide article={a} refresh={refresh} />
+                </div>
               ))}
             </div>
           ) : (
@@ -191,10 +210,11 @@ export default function Interests({
         <summary>점수는 어떻게 계산하나요?</summary>
         <p>
           선호 분야는 네 분야의 전체 기사 열람 횟수 중 각 분야가 차지하는
-          비율입니다. 같은 기사를 다시 열면 한 번 더 집계합니다. 분야 버튼은
-          목록만 필터링합니다. 추천 기사는 아직 읽지 않은 기사 중 관심 점수가
-          가장 높은 4건입니다. 관심 점수는 관심 태그, 열람 시간과 횟수, 북마크를
-          반영합니다. KNN은 내용과 태그, 분야가 가까운 열람·저장 기사 최대 5개를
+          비율입니다. 30분 이내의 동일 기사 재열람은 한 번만 집계합니다. 분야
+          버튼은 목록만 필터링합니다. 추천 기사는 아직 읽지 않은 기사 중 관심
+          점수가 가장 높은 4건입니다. 관심 점수는 관심 태그, 열람 시간과 횟수,
+          북마크와 완독률을 반영합니다. 적합도는 100점 기준이며 클릭 확률과
+          다릅니다. KNN은 내용과 태그, 분야가 가까운 열람·저장 기사 최대 5개를
           비교합니다.
         </p>
       </details>

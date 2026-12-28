@@ -1,3 +1,4 @@
+import { Report, Resume, Hide } from './Insights'
 import Interests from './Interests'
 import { useEffect, useState, useRef } from 'react'
 import { api, useData } from './hooks'
@@ -101,7 +102,9 @@ export function TagGate({ choices, save, error }) {
     <dialog
       id="welcome"
       closedby="none"
-      onKeyDown={(e) => { if (e.key === 'Escape') e.preventDefault() }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') e.preventDefault()
+      }}
       ref={ref}
       aria-labelledby="welcomeTitle"
       onCancel={(e) => e.preventDefault()}
@@ -236,9 +239,9 @@ export function Member({
     </>
   )
 }
-export function Profile({ user, tags, scraps, navigate, rev }) {
+export function Profile({ user, tags, scraps, navigate, rev, refresh }) {
   const { data: activity } = useData('/api/me/activity', 0, undefined, rev)
-  const { data: s } = useData('/api/me/recommendation-stats')
+  const { data: s } = useData('/api/me/recommendation-stats', 0, undefined, rev)
   const [msg, say] = useState('')
   async function submit(e) {
     e.preventDefault()
@@ -285,6 +288,7 @@ export function Profile({ user, tags, scraps, navigate, rev }) {
         <h3>내 관심 태그</h3>
         <Tags tags={tags} />
       </div>
+      <Report {...{ user, rev, refresh }} />
       <section className="box model-summary">
         <h2>내 추천 분석</h2>
         {s && (
@@ -300,10 +304,9 @@ export function Profile({ user, tags, scraps, navigate, rev }) {
               <summary>추천 모델과 항목별 최대 점수</summary>
               <strong id="modelName">{s.model}</strong>
               <p id="modelWeights">
-                관심 태그 {s.weights.explicit}점 · 내용 유사도{' '}
-                {s.weights.content}점 · KNN {s.weights.neighbors}점 · 열람과
-                저장 {s.weights.topics}점 · 분야 {s.weights.category}점 · 최신성{' '}
-                {s.weights.fresh}점
+                체류 {s.weights.dwell}점 · 완독 {s.weights.completion}점 ·
+                북마크 {s.weights.saves}점 · 태그 {s.weights.explicit}점 · KNN{' '}
+                {s.weights.neighbors}점 · 분야 {s.weights.category}점
               </p>
               <p>
                 읽은 시간과 재열람, 북마크를 반영합니다. 추천순에서 절반 이상
@@ -414,7 +417,8 @@ export function Feed({
     [board, view] = useState(false),
     [q, search] = useState(''),
     [page, go] = useState(1)
-  const recommended = feed === 'recommended',
+  const archive = Boolean(q && feed !== 'scraps')
+  const recommended = !archive && feed === 'recommended',
     track = recommended && sort === 'match'
   const params = new URLSearchParams({
     sort,
@@ -423,30 +427,34 @@ export function Feed({
     q,
   })
   const { data: remote, error } = useData(
-    recommended
-      ? '/api/news/recommended?' + params
-      : feed === 'scraps'
-        ? '/api/me/scraps/articles'
-        : null,
+    archive
+      ? '/api/news/search?' + params + '&page=' + page
+      : recommended
+        ? '/api/news/recommended?' + params
+        : feed === 'scraps'
+          ? '/api/me/scraps/articles'
+          : null,
     60000,
     undefined,
     rev,
   )
-  let list = recommended
-    ? remote || []
-    : (feed === 'scraps' ? remote || [] : rows).filter(
-        (a) =>
-          (category === '전체' ||
-            (a.category === category &&
-              (!user ||
-                feed === 'scraps' ||
-                a.tags.some((t) => tags.includes(t))))) &&
-          [a.title, a.source, ...a.tags]
-            .join(' ')
-            .toLowerCase()
-            .includes(q.toLowerCase()),
-      )
-  if (!recommended) {
+  let list = archive
+    ? remote?.items || []
+    : recommended
+      ? remote || []
+      : (feed === 'scraps' ? remote || [] : rows).filter(
+          (a) =>
+            (category === '전체' ||
+              (a.category === category &&
+                (!user ||
+                  feed === 'scraps' ||
+                  a.tags.some((t) => tags.includes(t))))) &&
+            [a.title, a.source, ...a.tags]
+              .join(' ')
+              .toLowerCase()
+              .includes(q.toLowerCase()),
+        )
+  if (!recommended && !archive) {
     list.sort(
       (a, b) =>
         (sort === 'match'
@@ -464,11 +472,11 @@ export function Feed({
       ['match', 'mix'].includes(sort)
     )
       list = mixCategories(list)
-    if (q && !(user && board)) list = list.slice(0, 9)
   }
-  const last = Math.max(1, Math.ceil(list.length / 9)),
+  const total = archive ? remote?.total || 0 : list.length
+  const last = Math.max(1, Math.ceil(total / 9)),
     current = Math.min(page, last),
-    offset = (current - 1) * 9
+    offset = archive ? 0 : (current - 1) * 9
   const ref = useRef(),
     modal = hash.startsWith('#metro')
   useEffect(() => {
@@ -538,9 +546,12 @@ export function Feed({
     const style = { '--cat': catColor(a.category) }
     const title = (
       <>
+        {a.read && <small className="read-label">읽음 · </small>}
         {a.title}
         {recommended && a.reason && (
-          <span className="recommend-reason">{a.reason}</span>
+          <span className="recommend-reason">
+            {a.reason} · 적합도 {Math.round(a.interest)}점
+          </span>
         )}
       </>
     )
@@ -550,6 +561,7 @@ export function Feed({
         <td>{a.category}</td>
         <td>
           <a {...link(a, i + offset)}>{title}</a>
+          {recommended && <Hide article={a} refresh={refresh} />}
           <div className="tag-line">
             <Tags tags={a.tags} />
           </div>
@@ -571,7 +583,11 @@ export function Feed({
           </span>
         </a>
         <div className="feed-icons">
-          {!!a.personal && <span className="feed-star">★</span>}
+          {recommended ? (
+            <Hide article={a} refresh={refresh} />
+          ) : (
+            !!a.personal && <span className="feed-star">★</span>
+          )}
         </div>
       </article>
     )
@@ -585,7 +601,7 @@ export function Feed({
       <section id="commuteBox" className="box suggest">
         <div className="suggest-head">
           <h2>핫이슈</h2>
-          <span className="sub-text">전체 기사 · 누적 조회수순</span>
+          <span className="sub-text">전체 기사 · 최근 24시간 반응</span>
         </div>
         <ul id="commuteList" className="suggest-list">
           {hot.slice(0, 4).map((a, i) => (
@@ -597,6 +613,15 @@ export function Feed({
               <span className="suggest-ring">
                 <span className="suggest-avatar">{a.source?.[0]}</span>
               </span>
+              <small className="trend-change">
+                {i + 1}위 ·{' '}
+                {a.delta == null
+                  ? '신규'
+                  : a.delta === 0
+                    ? '―'
+                    : (a.delta > 0 ? '▲' : '▼') + Math.abs(a.delta)}{' '}
+                {a.rising && '급상승'}
+              </small>
               <p className="suggest-title">{a.title}</p>
               <div className="headline-tags">
                 <Tags tags={a.tags} />
@@ -651,14 +676,17 @@ export function Feed({
         </div>
       </section>
       {user && (
-        <Interests
-          blocked={modal}
-          {...{ user, rows, tags, category, hot, rev }}
-          choose={(c) => {
-            choose(c)
-            go(1)
-          }}
-        />
+        <>
+          <Resume rev={rev} />
+          <Interests
+            blocked={modal}
+            {...{ user, rows, tags, category, hot, rev, refresh }}
+            choose={(c) => {
+              choose(c)
+              go(1)
+            }}
+          />
+        </>
       )}
       <section className="box feed-block">
         <a className="rail-link" href="#newsSidebar">
@@ -676,7 +704,13 @@ export function Feed({
               }}
             >
               <option value={user ? 'match' : 'mix'}>
-                {user ? '맞춤 추천순' : '분야별 혼합'}
+                {archive
+                  ? user
+                    ? '제목 우선'
+                    : '최신순'
+                  : user
+                    ? '맞춤 추천순'
+                    : '분야별 혼합'}
               </option>
               <option value="date">최신순</option>
               <option value="views">조회수순</option>
@@ -701,7 +735,12 @@ export function Feed({
               go(1)
             }}
           >
-            <input name="keyword" id="searchInput" placeholder="기사 검색" />
+            <input
+              name="keyword"
+              id="searchInput"
+              maxLength={100}
+              placeholder={feed === 'scraps' ? '북마크 검색' : '전체 기사 검색'}
+            />
             <button className="btn-blue" id="searchBtn">
               검색
             </button>
@@ -712,13 +751,15 @@ export function Feed({
         </section>
         <div className="feed-heading">
           <h2 id="feedHeading">
-            {recommended
-              ? '맞춤 추천'
-              : feed === 'scraps'
-                ? '북마크'
-                : '전체 뉴스'}
+            {archive
+              ? '전체 기사 검색 결과'
+              : recommended
+                ? '맞춤 추천'
+                : feed === 'scraps'
+                  ? '북마크'
+                  : '전체 뉴스'}
           </h2>
-          <span id="feedCount">{list.length}건</span>
+          <span id="feedCount">{total}건</span>
         </div>
         <section
           ref={ref}

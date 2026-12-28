@@ -13,7 +13,7 @@ export const MODES = {
     color: '#F59E0B',
     soft: '#FEF3C7',
     paint: 'linear-gradient(135deg, #FBBF24, #F97316)',
-    rules: ['내 태그 기사 먼저', '최신순', '그다음 그 밖의 기사'],
+    rules: ['내 태그 기사 먼저', '짧은 최신 기사', '그다음 그 밖의 기사'],
   },
   퇴근: {
     label: '퇴근길',
@@ -22,7 +22,7 @@ export const MODES = {
     color: '#818CF8',
     soft: '#E0E7FF',
     paint: 'linear-gradient(135deg, #4338CA, #7C3AED)',
-    rules: ['내 태그 기사 먼저', '조회수 높은 순', '그다음 그 밖의 기사'],
+    rules: ['내 태그 기사 먼저', '오늘의 반응순', '그다음 그 밖의 기사'],
   },
   북마크: {
     label: '북마크',
@@ -122,10 +122,27 @@ export function buildRoutes(d, mode, query, pinned) {
   const interest = (a) => a.tags.filter((t) => d.myTags.includes(t)).length
   const newest = (a, b) =>
     b.publishedAt.localeCompare(a.publishedAt) || b.id - a.id
+  const morning = (a) =>
+    (a.interest || 0) +
+    20 / Math.max(1, a.minutes || 1) +
+    25 *
+      Math.pow(
+        0.5,
+        Math.max(
+          0,
+          Date.now() - new Date(a.publishedAt.replace(' ', 'T')).getTime(),
+        ) / 43200000,
+      )
   const sort = (a, b) =>
-    mode === '퇴근' ? b.views - a.views || newest(a, b) : newest(a, b)
+    Number(d.isRead(a.id)) - Number(d.isRead(b.id)) ||
+    (mode === '퇴근'
+      ? (b.heat || 0) - (a.heat || 0) || (b.interest || 0) - (a.interest || 0)
+      : morning(b) - morning(a)) ||
+    newest(a, b)
   for (const { name } of CATS) {
-    const list = d.news.filter((a) => a.category === name && matches(a))
+    const list = d.news.filter(
+      (a) => a.category === name && !a.hidden && !a.duplicate && matches(a),
+    )
     const mine = list.filter((a) => interest(a) > 0).sort(sort)
     const rest = list.filter((a) => !interest(a)).sort(sort)
     const ids = [...mine, ...rest].map((a) => a.id)
