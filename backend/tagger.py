@@ -4,6 +4,7 @@
 # 그래도 없으면 태그 없이 저장 (추천 모델이 제목과 요약의 유사도로 비교)
 from db import query_all, execute
 from llm import classify_tags
+import lightweight
 
 MAX_TAGS = 3   # 기사 하나에 붙일 최대 태그 수
 
@@ -45,6 +46,8 @@ class Tagger:
         found = match_by_words(title, description, self.tags)
         if found or not self.use_llm:
             return found
+        if lightweight.ENABLED:
+            return lightweight.infer_tags(title, description, self.tags)
         try:
             numbers = classify_tags(title, description, self.tags, MAX_TAGS)
         except Exception as e:

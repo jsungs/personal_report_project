@@ -73,7 +73,7 @@ FEEDS = [
 ]
 
 MAX_NEW_PER_FEED = None   # RSS 하나에서 새 기사를 최대 몇 개 가져올지 (None이면 전부)
-WORKERS = 4               # 기사 몇 개를 동시에 처리할지 (속도용)
+WORKERS = 2 if os.getenv("MEWS_LIGHTWEIGHT") == "1" else 4               # 기사 몇 개를 동시에 처리할지 (속도용)
 REQUEST_DELAY = 0.5       # 작업자마다 요청 사이 쉬는 시간(초). 언론사 서버 부담을 줄이려고
 MIN_BODY_LENGTH = 100     # 이보다 짧으면 본문을 못 찾은 것으로 봄
 USE_LLM_BODY = os.getenv("USE_LLM_BODY", "0") == "1"   # 본문을 못 찾으면 LLM으로 찾기 (느려서 기본은 끔)
@@ -179,7 +179,7 @@ def get_body(item):
         body = find_body(soup, item["source"], item["url"])
         if body:
             return body, True
-        if USE_LLM_BODY and item['source'] != '조선일보':
+        if os.getenv("MEWS_LIGHTWEIGHT") != "1" and USE_LLM_BODY and item['source'] != '조선일보':
             for tag in soup(["script", "style", "noscript", "svg", "header", "footer", "nav"]):
                 tag.decompose()
             body = llm_crawling(soup.get_text("\n", strip=True))

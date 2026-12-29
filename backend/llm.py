@@ -3,6 +3,7 @@
 import os
 import json
 import hashlib
+import lightweight
 import re
 import threading
 import requests
@@ -103,7 +104,7 @@ def keep_summary_model():
                 ready = False
             stop.wait(240 if ready else 60)
 
-    if os.getenv("SUMMARY_KEEP_LOADED", "1") == "1":
+    if not lightweight.ENABLED and os.getenv("SUMMARY_KEEP_LOADED", "1") == "1":
         threading.Thread(target=work, daemon=True).start()
     return stop
 
@@ -113,7 +114,7 @@ SUMMARY_LINES = 3   # AI 핵심 요약의 줄 수
 
 def summary_key(body):
     # 요약 방식을 바꾸면 번호를 올린다. 번호가 다른 예전 요약은 다시 만든다
-    return "MEWS/7 " + hashlib.sha256((body or "").encode()).hexdigest()
+    return ("MEWS/TR1 " if lightweight.ENABLED else "MEWS/7 ") + hashlib.sha256((body or "").encode()).hexdigest()
 
 
 def brief_summary(text, body):
@@ -157,14 +158,14 @@ def summary_sentences(body):
         if len(row) <= remaining:
             selected.append(row)
             remaining -= len(row)
-    return selected
+    return selected or rows[:1]
 
 
 def summarize_article(title, body):
     """핵심 사건과 구체적 근거를 담은 원문 문장 세 개를 고른다."""
     rows = summary_sentences(body)
     if len(rows) > SUMMARY_LINES:
-        rows = pick_sentences(title, rows)
+        rows = lightweight.extract(title, rows) if lightweight.ENABLED else pick_sentences(title, rows)
     # 본문이 세 문장 이하면 고를 것이 없으므로 AI를 부르지 않고 그대로 보여 준다.
     lines = [" ".join(article_text(line).split()) for line in rows]
     return "\n".join(line for line in lines if line) or None

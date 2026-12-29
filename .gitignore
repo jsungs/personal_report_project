@@ -16,3 +16,8 @@ backend/.venv
 .tls/
 *.key
 *.pem
+
+/certs/
+/acme/
+/backups/
+/cb/

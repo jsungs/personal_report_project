@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily MEWS backup (03:15 KST)
+
+[Timer]
+OnCalendar=*-*-* 18:15:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

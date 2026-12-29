@@ -1,0 +1,10 @@
+[Unit]
+Description=MEWS verified MariaDB backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/ec2-user/mews
+ExecStart=/bin/bash /usr/local/sbin/mews-backup
+TimeoutStartSec=30min

@@ -1,0 +1,38 @@
+# docker compose -p mews -f docker-compose.yml -f compose.aws.yaml
+x-logs: &logs
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "2"
+services:
+  db:
+    ports: !reset []
+    logging: *logs
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?required}
+      MARIADB_DATABASE: ${DB_NAME:?required}
+      MARIADB_USER: ${DB_USER:?required}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?required}
+  backend:
+    logging: *logs
+    env_file: !reset []
+    environment:
+      DB_NAME: ${DB_NAME:?required}
+      DB_USER: ${DB_USER:?required}
+      DB_PASSWORD: ${DB_PASSWORD:?required}
+      SESSION_SECRET: ${SESSION_SECRET:?required}
+      COOKIE_SECURE: "1"
+      MEWS_LIGHTWEIGHT: "1"
+      SUMMARY_KEEP_LOADED: "0"
+      CRAWL_INTERVAL_SECONDS: ${CRAWL_INTERVAL_SECONDS:-900}
+      AUTO_CRAWL_ON_LOGIN: ${AUTO_CRAWL_ON_LOGIN:-0}
+  frontend:
+    logging: *logs
+    ports: !override ["80:80", "443:443"]
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?required}
+      NGINX_ENVSUBST_FILTER: ^PUBLIC_HOST$
+    volumes:
+      - ./deploy/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./certs:/etc/letsencrypt:ro
+      - ./acme:/var/www/acme:ro
