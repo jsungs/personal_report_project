@@ -30,14 +30,14 @@ const PAPER = (
   </svg>
 )
 
-// GET only checks the stored summary. Generation requires an explicit click.
-function CardSummary({ id }) {
+// 미리 만든 요약(prepared)이나 저장된 요약이 있으면 바로 보여 주고, 없으면 버튼으로 만든다.
+function CardSummary({ id, prepared }) {
   const [expanded, expand] = useState(false)
   const [attempt, retry] = useState(0)
   const path = '/api/articles/' + id + '/summary'
   const cached = useData(path)
   const generated = useData(attempt ? path : null, 0, {}, attempt)
-  const text = generated.data?.summary || cached.data?.summary
+  const text = generated.data?.summary || cached.data?.summary || prepared
   const lines = text?.split('\n') || []
   const pending = attempt && !text && !generated.error
   function request() {
@@ -100,6 +100,7 @@ export default function StationCard({
   onTransfer,
   error,
   saved,
+  summary,
   onGo,
   onClose,
   onOpen,
@@ -189,7 +190,7 @@ export default function StationCard({
               전체 내용은 원문에서 확인하세요.
             </p>
           ) : (
-            <CardSummary id={id} />
+            <CardSummary id={id} prepared={summary} />
           )}
           {article.tags.length > 0 && (
             <div className="station-tags">

@@ -14,7 +14,9 @@ export async function api(path, options = {}) {
     data = null
   }
   if (!res.ok) {
-    throw new Error((data && data.detail) || '요청에 실패했습니다.')
+    const error = new Error((data && data.detail) || '요청에 실패했습니다.')
+    error.status = res.status
+    throw error
   }
   return data
 }

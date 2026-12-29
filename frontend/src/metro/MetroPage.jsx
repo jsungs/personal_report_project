@@ -16,6 +16,7 @@ import CategoryMap, { RouteIndex } from './CategoryMap'
 import DepartureBoard from './DepartureBoard'
 import StationCard from './StationCard'
 import RunBar from './RunBar'
+import { usePreparedSummaries } from './prepareSummaries'
 
 import TagPicker from './TagPicker'
 
@@ -176,6 +177,7 @@ export default function MetroPage({
     return buildRoutes(d, mode, query, pinned)
   }, [d, mode, trip, query])
   const links = useMemo(() => transfers(d, routes), [d, routes])
+  const summaries = usePreparedSummaries(routes, mode !== '북마크')
   const [card, setCard] = useState(() => {
     if (!trip) return null
     const selected = trip.ids[trip.index]
@@ -502,6 +504,7 @@ export default function MetroPage({
                     d={d}
                     card={{ ...card, line }}
                     saved={scraps.includes(id)}
+                    summary={summaries[id]}
                     onGo={(step) =>
                       openCard(card.line, card.ids, card.index + step)
                     }

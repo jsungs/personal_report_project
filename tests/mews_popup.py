@@ -13,7 +13,7 @@ def run():
         page.set_default_timeout(15000)
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.route("**/api/articles/*/summary", lambda r: r.fulfill(json={"summary": "테스트"}))
+        page.route("**/api/articles/*/summary*", lambda r: r.fulfill(json={"summary": "테스트"}))
         api = page.request
         account = {"username": "pop_" + secrets.token_hex(6), "password": secrets.token_hex(12)}
         assert api.post(BASE + "/api/signup", data=account).ok

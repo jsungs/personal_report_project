@@ -12,6 +12,10 @@ def run():
         lines = "\n".join(f"요약 {n}" for n in range(1, 4))
 
         def summary(route):
+            if "background=true" in route.request.url:
+                # Keep advance preparation out of the way: this test covers the card itself.
+                route.fulfill(status=503, json={"detail": "busy"})
+                return
             method = route.request.method
             article = route.request.url.split("/")[-2]
             requests.append((method, article))
@@ -19,7 +23,7 @@ def run():
                 cached[article] = lines
             route.fulfill(json={"summary": cached.get(article)})
 
-        page.route("**/api/articles/*/summary", summary)
+        page.route("**/api/articles/*/summary*", summary)
         page.goto("http://localhost:8081/news/metro.html")
         stops = page.locator("[data-route=정치] .route-stop")
         first, second = [stops.nth(i).get_attribute("data-station") for i in (0,1)]

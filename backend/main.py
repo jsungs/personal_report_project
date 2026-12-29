@@ -203,6 +203,7 @@ def crawl_status(request: Request):
 # ---------- 기사 요약 ----------
 
 summary_slots = threading.BoundedSemaphore(2)
+background_slot = threading.BoundedSemaphore(1)   # 노선도가 미리 만드는 요약은 한 번에 하나만 (한 자리는 직접 누른 요약용)
 summary_locks = [threading.Lock() for _ in range(64)]
 
 
@@ -217,7 +218,7 @@ def cached_article_summary(article_id: int):
 
 
 @app.post("/api/articles/{article_id}/summary")
-def article_summary(article_id: int):
+def article_summary(article_id: int, background: bool = False):
     # 같은 기사에 대한 요청은 한 번만 생성하며, 비회원도 공개 기사만 요약한다.
     with summary_locks[article_id % len(summary_locks)]:
         article = query_one("SELECT title, body, summary FROM articles WHERE id = %s AND is_demo = 0", (article_id,))
@@ -230,7 +231,11 @@ def article_summary(article_id: int):
             return {"summary": cached}
         if not (article["body"] or "").strip() or article["body"].strip() == article["title"].strip():
             raise HTTPException(422, "수집한 기사 본문이 없어 요약을 만들 수 없습니다.")
+        if background and not background_slot.acquire(blocking=False):
+            raise HTTPException(503, "다른 기사를 미리 요약하는 중입니다.")
         if not summary_slots.acquire(blocking=False):
+            if background:
+                background_slot.release()
             raise HTTPException(503, "다른 기사를 요약 중입니다. 잠시 후 다시 시도하세요.")
         started = time.monotonic()
         valid = False
@@ -246,6 +251,8 @@ def article_summary(article_id: int):
             raise HTTPException(503, "요약 서버가 응답하지 않습니다. 잠시 후 다시 시도하세요.")
         finally:
             summary_slots.release()
+            if background:
+                background_slot.release()
             audit("summary", valid, started)
         stored = summary_key(article["body"]) + "\n" + summary
         execute("UPDATE articles SET summary = %s WHERE id = %s", (stored, article_id))
