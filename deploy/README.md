@@ -50,3 +50,27 @@ docker compose ps
 ```
 
 로그인, 기사 조회, 북마크와 요약을 확인하고 트래픽을 전환합니다. 검증 전 기존 서버와 볼륨을 유지합니다. 운영 중에는 docker compose down -v 명령을 사용하지 않습니다.
+
+## mews.kro.kr 도메인 전환
+
+공개 주소는 https://mews.kro.kr/ 이며 루트에서 앱이 /news/index.html로 이동합니다.
+내도메인에서 웹포워딩을 끄고 A 레코드를 EC2 공인 IPv4로 지정합니다.
+예시 PUBLIC_HOST는 이 프로젝트 전용입니다. 별도 설치에서는 소유한 주소로 바꾸세요.
+
+기존 EC2에서 mews-domain.timer는 인증서 발급 제한이 풀린 뒤 발급을 재시도합니다.
+기존 IP 인증서를 유지하고 도메인 인증서를 별도로 발급합니다. Nginx 전환 후
+HTTPS 상태 API, 뉴스 HTML, HTTP 및 기존 IP의 리디렉션을 검사합니다.
+실패 시 이전 설정을 복원하고 성공하면 전환 타이머를 해제합니다.
+인증서 갱신은 기존 mews-renew.timer가 두 인증서를 함께 관리합니다.
+이 타이머들은 기존 EC2 전용이며 새 Compose 설치에는 자동 설치되지 않습니다.
+
+확인 명령
+
+```sh
+sudo systemctl list-timers mews-domain.timer mews-renew.timer
+sudo journalctl -u mews-domain.service -n 25 --no-pager
+curl -fsS https://mews.kro.kr/api/health
+curl -I http://mews.kro.kr/
+```
+
+브라우저의 기존 IP 로그인 쿠키는 도메인으로 이전되지 않습니다. 전환 후 다시 로그인하세요.
