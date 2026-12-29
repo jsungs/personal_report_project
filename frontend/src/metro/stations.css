@@ -1993,3 +1993,27 @@
 .bookmark-filter{display:flex;align-items:center;gap:8px;margin:12px 0}
 .bookmark-filter input{min-width:0;flex:1}
 .bookmark-filter select{padding:9px;background:white;color:#1b2430;border-radius:12px;border:1px solid #dce3ee}
+
+/* Let the footer react to the actual map width, including embedded maps. */
+.metro-page .metro-stage { container-type: inline-size; }
+.metro-page .route-legend {
+  display:flex; height:auto; min-height:48px; overflow:visible;
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+.metro-page .legend-rules {
+  overflow:visible; flex-wrap:wrap; justify-content:center;
+  padding:7px 8px; gap:5px;
+}
+.legend-rules > span {gap:5px}
+.legend-rules em {padding:5px 9px;line-height:1.35}
+@container (max-width:1250px) {
+  .metro-page .legend-keys {display:none}
+}
+@container (max-width:740px) {
+  .metro-page .legend-head {display:none}
+  .metro-page .route-legend {padding:0 0 env(safe-area-inset-bottom,0px); min-height:40px}
+  .metro-page .legend-rules {gap:3px;padding:6px 3px}
+  .legend-rules > small {display:none}
+  .legend-rules > span {gap:3px}
+  .legend-rules em {padding:4px 5px;font-size:clamp(11px,3.05cqw,13px)}
+}

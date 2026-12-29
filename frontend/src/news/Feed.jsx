@@ -399,6 +399,29 @@ function Crawl({ ad, refresh }) {
     )
   )
 }
+// Keep the old items mounted during fade-out, without delaying a filter change.
+function useNewsTransition(items, context, ref) {
+  const signature = items.map(a => [a.id, a.title]).flat().join('|')
+  const [shown, setShown] = useState({items, context, signature})
+  const changed = shown.context === context && shown.signature !== signature &&
+    shown.items.length > 0 && items.length > 0
+  useEffect(() => {
+    const node = ref.current
+    const next = {items, context, signature}
+    if (!changed || !node?.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setShown(next)
+      return
+    }
+    const fade = node.animate([{opacity:1}, {opacity:0}], {duration:150, fill:'forwards'})
+    fade.onfinish = () => setShown(next)
+    return () => {
+      fade.cancel()
+      if (node.isConnected) node.animate([{opacity:0}, {opacity:1}], {duration:240})
+    }
+  }, [context, signature, changed])
+  return changed ? shown.items : items
+}
+
 export function Feed({
   user,
   rows,
@@ -473,12 +496,20 @@ export function Feed({
     )
       list = mixCategories(list)
   }
+  const ref = useRef(), hotRef = useRef()
+  const visibleHot = useNewsTransition(hot.slice(0, 4), 'hot', hotRef)
+  list = useNewsTransition(list, JSON.stringify([feed, category, sort, q, page, board]), ref)
   const total = archive ? remote?.total || 0 : list.length
   const last = Math.max(1, Math.ceil(total / 9)),
     current = Math.min(page, last),
     offset = archive ? 0 : (current - 1) * 9
-  const ref = useRef(),
-    modal = hash.startsWith('#metro')
+  function turn(n) {
+    go(n)
+    ref.current.closest('.feed-block').scrollIntoView({
+      block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+    })
+  }
+  const modal = hash.startsWith('#metro')
   useEffect(() => {
     if (!track || modal) return
     const observer = new IntersectionObserver(
@@ -504,7 +535,7 @@ export function Feed({
       .querySelectorAll('a[data-id]')
       .forEach((a) => observer.observe(a))
     return () => observer.disconnect()
-  }, [track, modal, remote, current, board])
+  }, [track, modal, remote, current, board, list.slice(offset, offset+9).map(a => a.id).join()])
   function link(a, index, isHot = false) {
     const key = isHot
       ? 'hot'
@@ -603,8 +634,8 @@ export function Feed({
           <h2>핫이슈</h2>
           <span className="sub-text">전체 기사 · 최근 24시간 반응</span>
         </div>
-        <ul id="commuteList" className="suggest-list">
-          {hot.slice(0, 4).map((a, i) => (
+        <ul ref={hotRef} id="commuteList" className="suggest-list">
+          {visibleHot.map((a, i) => (
             <li
               key={a.id}
               className="suggest-card"
@@ -759,7 +790,12 @@ export function Feed({
                   ? '북마크'
                   : '전체 뉴스'}
           </h2>
-          <span id="feedCount">{total}건</span>
+          <div className="feed-pager">
+            <span id="feedCount">{total}건</span>
+            <button aria-label="이전 페이지" disabled={current === 1} onClick={() => turn(current - 1)}>←</button>
+            <span aria-live="polite">{current} / {last}</span>
+            <button aria-label="다음 페이지" disabled={current === last} onClick={() => turn(current + 1)}>→</button>
+          </div>
         </div>
         <section
           ref={ref}
@@ -792,19 +828,16 @@ export function Feed({
             tiles
           )}
         </section>
-        <div id="pageBox" className="page-box">
-          {Array.from({ length: last }, (_, i) => i + 1)
-            .filter((n) => n === 1 || n === last || Math.abs(n - current) <= 2)
-            .map((n) => (
-              <button
-                key={n}
-                className={n === current ? 'active' : ''}
-                onClick={() => go(n)}
-              >
-                {n}
-              </button>
-            ))}
-        </div>
+        <nav id="pageBox" className="page-box" aria-label="기사 페이지">
+          <button disabled={current === 1} onClick={() => turn(current - 1)}>← 이전</button>
+          {Array.from({length:Math.min(last,3)}, (_,i) =>
+            Math.max(1, Math.min(last - 2, current - 1)) + i
+          ).map(n => (
+            <button key={n} aria-label={n + '페이지'} aria-current={n === current ? 'page' : undefined}
+              onClick={() => turn(n)}>{n}</button>
+          ))}
+          <button disabled={current === last} onClick={() => turn(current + 1)}>다음 →</button>
+        </nav>
       </section>
     </div>
   )

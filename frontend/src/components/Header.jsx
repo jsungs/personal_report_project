@@ -4,7 +4,7 @@ export default function Header({ user, onGoHome, onLogout }) {
     <div className="topbar">
       <header className="header">
         <button type="button" className="logo logo-btn" onClick={onGoHome}>
-          MEWS.
+          MEWS
         </button>
 
         <nav className="header-menu">

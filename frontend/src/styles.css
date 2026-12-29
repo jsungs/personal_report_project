@@ -656,3 +656,45 @@ body:has(.admin) { background:#f5f7fb; letter-spacing:-.025em; }
 .hour-chart span{display:flex;position:relative;align-items:flex-start;white-space:nowrap;height:18px;font-size:11px}
 .hour-chart{margin-top:96px}
 .hour-chart i{position:absolute;bottom:100%;width:100%;background:linear-gradient(#7d70e5,#394dbc);border-radius:5px 5px 0 0}
+
+/* MEWS admin */
+.app .topbar {background:#141414;color:white}
+.topbar .logo-btn {font-size:26px;letter-spacing:-1.4px;color:white;font-weight:950}
+.header-menu .btn {border-radius:999px;padding:9px 14px}
+.header-menu .btn.outline {background:#fff;color:#131313}
+.admin {max-width:1280px;margin-inline:auto;padding-inline:clamp(12px,3vw,36px)}
+.admin .card {border:1px solid #e3e6ed;border-radius:18px;box-shadow:0 4px 16px #121b3106}
+.admin .admin-heading {margin:18px 0 22px}
+.admin-heading h1 {font-weight:900;letter-spacing:-1px;margin:0}
+.admin-heading nav a {border-radius:999px;border:1px solid #dee3ed;min-height:40px;display:flex;align-items:center;justify-content:center}
+.admin-heading nav a:hover,.admin-heading nav a:focus-visible {background:#161616;color:white}
+.admin :is(.btn.primary,.admin-pages .active) {background:#151515;color:#fff;border-radius:12px}
+.admin :is(h2,h3) {letter-spacing:-.5px}
+.admin h2 {font-weight:850}
+.admin .admin-stats > div {border-radius:16px;padding:16px;background:linear-gradient(130deg,#fff,var(--tint,#f3f5fa))}
+.admin-stats > div:nth-child(1){--tint:#f1edff}
+.admin-stats > div:nth-child(2){--tint:#ddf7ee}
+.admin-stats > div:nth-child(3){--tint:#fff0e2}
+.admin-stats > div:nth-child(4){--tint:#ffedf4}
+.admin .admin-stats dd {font-weight:850;letter-spacing:-.5px}
+.admin .hour-chart i {background:linear-gradient(#9c85ec,#6d4ac6)}
+.admin .btn,.admin button,.admin select {min-height:40px}
+@media(max-width:740px){
+ .topbar .header {height:auto;flex-wrap:wrap;gap:8px;padding:10px 12px}
+ .header-menu {gap:5px;flex-wrap:wrap}
+ .header-menu .btn {font-size:12px;padding:7px 9px}
+ .admin-heading nav {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:6px}
+ .admin-heading nav a {font-size:13px;padding:6px 2px}
+ .admin .admin-stats {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .admin .admin-stats > div {padding:12px}
+ .admin .admin-stats > div:last-child:nth-child(odd) {grid-column:1/-1}
+ .admin .table-wrap:has(.admin-actions) {overflow:visible}
+ .admin-table:has(.admin-actions) :is(tbody,tr,td) {display:block}
+ .admin-table:has(.admin-actions) {display:block;min-width:0;width:100%}
+ .admin-table:has(.admin-actions) thead {display:none}
+ .admin-table:has(.admin-actions) tr {padding:12px;border-bottom:1px solid #eee}
+ .admin-table:has(.admin-actions) td {padding:4px;border:0}
+ .admin-table:has(.admin-actions) td:first-child::before {content:"회원 번호 "}
+ .admin-table:has(.admin-actions) td:nth-child(4)::after {content:" 관리자"}
+ .admin-table:has(.admin-actions) td input:not([type=checkbox]) {width:100%;min-width:0}
+}

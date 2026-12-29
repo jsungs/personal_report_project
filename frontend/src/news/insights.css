@@ -165,3 +165,23 @@
   font-size: 14px;
   line-height: 1.65;
 }
+
+#newsFeed .feed-block {scroll-margin-top:90px}
+#newsFeed .feed-heading {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.feed-pager {display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+#newsFeed #pageBox {display:flex;justify-content:center;align-items:center;gap:clamp(3px,1vw,8px);margin:18px auto 4px}
+#newsFeed :is(#pageBox,.feed-pager) button {
+ display:inline-flex;justify-content:center;align-items:center;min-width:42px;height:44px;
+ border:1px solid #dce0e8;border-radius:13px;background:white;color:#18191c;
+ font:inherit;font-weight:750;padding:0 11px;cursor:pointer;transition:background .18s,color .18s;
+}
+#newsFeed .feed-pager button {border-radius:50%;font-size:19px}
+#newsFeed #pageBox button:is(:first-child,:last-child){padding-inline:18px}
+#newsFeed :is(#pageBox,.feed-pager) button:is([aria-current],:hover:not(:disabled)) {background:#16161a;color:#fff;border-color:#16161a}
+#newsFeed :is(#pageBox,.feed-pager) button:disabled {background:#f3f4f7;color:#9499a5;cursor:default}
+@media(max-width:520px){
+ #newsFeed #pageBox button {min-width:36px;padding:0 5px;font-size:13px}
+ #newsFeed #pageBox button:is(:first-child,:last-child){padding-inline:7px}
+ #newsFeed .feed-pager {font-size:12px;gap:5px}
+ #newsFeed .feed-heading h2 {font-size:17px}
+}
